@@ -5,7 +5,7 @@
 // invalid node, style value, action or field is dropped with a reason. Like panel.mjs it reads the answer the way org.json
 // does (the answer crosses to Kino as JSON), and like the Kotlin it walks a JSON object's keys SORTED wherever the walk
 // can log, so the lines come out in the same order. plugins/sdk/test/screen-cases.json is the case table both sides share.
-import { contract, imageVerdict, isUserServer, javaDouble, screenGoOf, screenItems, titleByIdsOf, urlGoOf, copyGoOf, liveChannelGoOf, useThemeGoOf, setExperienceGoOf, installPluginGoOf, pluginGoOf } from "./contract.mjs";
+import { contract, imageVerdict, isUserServer, javaDouble, screenGoOf, screenItems, titleByIdsOf, urlGoOf, copyGoOf, liveChannelGoOf, useThemeGoOf, setExperienceGoOf, installPluginGoOf, pluginGoOf, applyImageThemeGoOf, episodeGoOf } from "./contract.mjs";
 import { badgeOf, cappedLog, colorHint, panelAccentOf, panelMessageOf, panelPlayerOf, panelRefreshOf, panelTabsOf } from "./panel.mjs";
 
 // ---------- limits and name tables (ScreenLimits, ScreenWidgets; numbers come from the contract file) ----------
@@ -97,6 +97,8 @@ const ACCORDION = "accordion";
 const STEPS = "steps";
 /** apiVersion 19: a Scaffold's `onBack` and an AppBar's `mergeWithKinoBar` (ScreenLimits.SCAFFOLD_ON_BACK, APP_BAR_MERGE). */
 const SCAFFOLD_ON_BACK = contract.manifest.screen.scaffold.onBackField;
+/** apiVersion 35: the root Scaffold's `immersive` (ScreenLimits.SCAFFOLD_IMMERSIVE). */
+const SCAFFOLD_IMMERSIVE = contract.manifest.screen.scaffoldImmersive.field;
 const APP_BAR_MERGE = contract.manifest.screen.scaffold.mergeField;
 
 /** apiVersion 17: full-screen pages (PluginScreenOutput's PAGES); its place lives in `state.inputs`, addressed by its key. */
@@ -820,7 +822,69 @@ class Reader {
       if (typeof v !== "boolean") this.log(`screen: ${type} canRequestFocus ${fmt(v)} is not true or false, ignored`);
       else canRequestFocus = v;
     }
-    return { autofocus, selected, badge, tooltip, ...(loading ? { loading } : {}), ...(enabledAt !== null ? { enabledAt } : {}), ...(canRequestFocus ? { canRequestFocus } : {}) };
+    // apiVersion 35, focusDetails: `focusData` on a node that takes focus, `focusSlot` on the image, text or button that shows it
+    // (PluginScreenOutput.sharedProps; both kept on the node only when valid).
+    const FD = S.focusDetails;
+    let focusData = null;
+    if (given(FD.dataField)) {
+      const focusable = type !== "qr" && (SH.focusableWidgets.includes(type) || base.onTap !== null || base.onLongPress !== null);
+      if (!focusable) this.log(`screen: ${type} focusData works only on a node that takes focus, ignored`);
+      else focusData = this.focusDataOf(o[FD.dataField], type);
+    }
+    let focusSlot = null;
+    if (given(FD.slotField)) {
+      const raw = o[FD.slotField];
+      const want = typeof raw === "string" && Object.prototype.hasOwnProperty.call(FD.slots, raw) ? FD.slots[raw] : undefined;
+      if (want === undefined) this.log(`screen: ${type} focusSlot ${fmt(raw)} is not one of ${Object.keys(FD.slots).join(", ")}, ignored`);
+      else if (want !== type) this.log(`screen: ${type} focusSlot "${raw}" works only on a ${want}, ignored`);
+      else focusSlot = raw;
+    }
+    return { autofocus, selected, badge, tooltip, ...(loading ? { loading } : {}), ...(enabledAt !== null ? { enabledAt } : {}), ...(canRequestFocus ? { canRequestFocus } : {}), ...(focusData ? { focusData } : {}), ...(focusSlot ? { focusSlot } : {}) };
+  }
+
+  /** A node's `focusData` (PluginScreenOutput.focusDataOf): each field checked on its own, a bad one dropped (logged); null when nothing is left. */
+  focusDataOf(raw, type) {
+    if (!isObj(raw)) { this.log(`screen: ${type} focusData is not an object, ignored`); return null; }
+    const FD = S.focusDetails;
+    const out = {};
+    if (!absent(raw.backdrop)) {
+      const url = screenPicture(raw.backdrop);
+      if (url) out.backdrop = url;
+      else this.log(`screen: ${type} focusData backdrop is not a picture address, dropped`);
+    }
+    if (!absent(raw.logo)) {
+      const url = screenPicture(raw.logo);
+      if (url) out.logo = url;
+      else this.log(`screen: ${type} focusData logo is not a picture address, dropped`);
+    }
+    const text = (name, max) => {
+      const v = raw[name];
+      if (absent(v)) return;
+      if (typeof v !== "string") { this.log(`screen: ${type} focusData ${name} is not a text, dropped`); return; }
+      const t = kotlinTrim(localized(raw, name, this.lang));
+      if (t === "") return;
+      if (t.length > max) { this.log(`screen: ${type} focusData ${name} is over ${max} characters, cut`); out[name] = t.slice(0, max); }
+      else out[name] = t;
+    };
+    text("title", FD.maxTitleChars);
+    text("subtitle", FD.maxSubtitleChars);
+    if (!absent(raw.ref)) {
+      if (typeof raw.ref === "string" && raw.ref !== "" && raw.ref.length <= LIMITS.maxRefChars) out.ref = raw.ref;
+      else this.log(`screen: ${type} focusData ref must be 1 to ${LIMITS.maxRefChars} characters, dropped`);
+    }
+    if (!absent(raw.kind)) {
+      if (typeof raw.kind === "string" && S.goKinds.includes(raw.kind)) { if (out.ref !== undefined) out.kind = raw.kind; }
+      else this.log(`screen: ${type} focusData kind ${fmt(raw.kind)} is not ${S.goKinds.join(", ")}, dropped`);
+    }
+    if (!absent(raw.id)) {
+      if (typeof raw.id === "string" && ID.test(raw.id)) { if (out.ref !== undefined) out.id = raw.id; }
+      else this.log(`screen: ${type} focusData id ${GO_BAD_ID}, dropped`);
+    }
+    if (!absent(raw.adult)) {
+      if (typeof raw.adult === "boolean") { if (raw.adult && out.ref !== undefined) out.adult = true; }
+      else this.log(`screen: ${type} focusData adult ${fmt(raw.adult)} is not true or false, ignored`);
+    }
+    return Object.keys(out).length === 0 ? null : out;
   }
 
   /** What one pass over a node's own fields read: the style, the actions and the widget's builder. */
@@ -1515,9 +1579,10 @@ class Reader {
         if (!isObj(opt(o, "body"))) return fail("needs a body");
         if (has(o, "children")) this.log("screen: scaffold takes body, not children, ignored");
         const onBack = this.scaffoldOnBack(o);
+        const immersive = this.scaffoldImmersive(o);
         return (k) => (k
-          ? { appBar: this.scaffoldSlot(o, "appBar", depth), body: this.scaffoldSlot(o, "body", depth), fab: this.scaffoldSlot(o, "floatingActionButton", depth), bottomBar: this.scaffoldSlot(o, "bottomNavigationBar", depth), onBack }
-          : { appBar: null, body: null, fab: null, bottomBar: null, onBack });
+          ? { appBar: this.scaffoldSlot(o, "appBar", depth), body: this.scaffoldSlot(o, "body", depth), fab: this.scaffoldSlot(o, "floatingActionButton", depth), bottomBar: this.scaffoldSlot(o, "bottomNavigationBar", depth), onBack, ...(immersive ? { immersive } : {}) }
+          : { appBar: null, body: null, fab: null, bottomBar: null, onBack, ...(immersive ? { immersive } : {}) });
       }
       case "appBar": {
         if (this.mySlot !== "appBar") return fail("only as a Scaffold's appBar");
@@ -2014,7 +2079,7 @@ class Reader {
       if (!this.titlesLogged) { this.titlesLogged = true; this.log(`screen: more than ${LIMITS.maxTitles} titles, the rest dropped`); }
       out = [];
     } else {
-      let read = screenItems(Array.isArray(raw) ? raw : [raw], max, (line) => this.log(`screen: ${type} ${line}`), this.allowSeries);
+      let read = screenItems(Array.isArray(raw) ? raw : [raw], max, (line) => this.log(`screen: ${type} ${line}`), this.allowSeries, this.apiVersion >= contract.protocol.callAll.apiVersion);
       if (flatHere && read.length > LIMITS.maxFlatTitles) {
         this.log(`screen: ${type} drawn all at once here keeps ${LIMITS.maxFlatTitles} titles, the rest dropped (a long one needs a list of its own)`);
         read = read.slice(0, LIMITS.maxFlatTitles);
@@ -2529,6 +2594,12 @@ class Reader {
     return a.ui.length === 0 && a.event === null ? null : { ...a, go: null };
   }
 
+  /** The root Scaffold's `immersive` (PluginScreenOutput.scaffoldImmersive, apiVersion 35, additive): true only as the boolean true; kept on the node only when true. */
+  scaffoldImmersive(o) {
+    if (absent(opt(o, SCAFFOLD_IMMERSIVE))) return false;
+    return this.flag(o, "scaffold", SCAFFOLD_IMMERSIVE);
+  }
+
   /** An AppBar's `mergeWithKinoBar` (PluginScreenOutput.appBarMerge, apiVersion 19): true only as the boolean true at that apiVersion. */
   appBarMerge(o) {
     if (absent(opt(o, APP_BAR_MERGE))) return false;
@@ -2617,8 +2688,8 @@ class Reader {
     return { [op]: k };
   }
 
-  /** Exactly one of the thirteen go shapes, logged under [where] when it is not. */
-  goOf(o, where) {
+  /** Exactly one of the go shapes, logged under [where] when it is not. */
+  goOf(o, where, fromAnswer = false) {
     const keys = Object.keys(o);
     const k = keys.length === 1 && GO_KEYS.includes(keys[0]) ? keys[0] : null;
     if (k === null) { this.log(`${where} go must be exactly one of ${GO_KEYS.join(", ")}, dropped`); return null; }
@@ -2631,6 +2702,11 @@ class Reader {
     if (k === "titleByIds") {
       const g = titleByIdsOf(v, (why) => this.log(`${where} go.titleByIds ${why}, dropped`));
       return g === null ? null : { titleByIds: g };
+    }
+    // apiVersion 35, additive: no apiVersion gate.
+    if (k === "episode") {
+      const g = episodeGoOf(v, (why) => this.log(`${where} go.episode ${why}, dropped`));
+      return g === null ? null : { episode: g };
     }
     if (k === "url") {
       const g = urlGoOf(v, (why) => this.log(`${where} go.url ${why}, dropped`));
@@ -2662,17 +2738,39 @@ class Reader {
       const g = installPluginGoOf(v, (why) => this.log(`${where} go.installPlugin ${why}, dropped`));
       return g === null ? null : { installPlugin: g };
     }
+    if (k === "uninstallPlugin") {
+      const min = contract.manifest.screen.goUninstallPlugin.apiVersion;
+      if (this.apiVersion < min) return bad(`needs apiVersion ${min}`);
+      const g = installPluginGoOf(v, (why) => this.log(`${where} go.uninstallPlugin ${why}, dropped`));
+      return g === null ? null : { uninstallPlugin: g };
+    }
+    if (k === "applyImageTheme") {
+      // The picture's bytes may arrive only in the answer to the person's press, never in a node that every render would carry.
+      const min = contract.manifest.screen.goApplyImageTheme.apiVersion;
+      if (this.apiVersion < min) return bad(`needs apiVersion ${min}`);
+      const g = applyImageThemeGoOf(v, fromAnswer, (why) => this.log(`${where} go.applyImageTheme ${why}, dropped`));
+      return g === null ? null : { applyImageTheme: g };
+    }
     if (k === "plugin") {
       const min = contract.manifest.screen.goPlugin.apiVersion;
       if (this.apiVersion < min) return bad(`needs apiVersion ${min}`);
       const g = pluginGoOf(v, (why) => this.log(`${where} go.plugin ${why}, dropped`));
       return g === null ? null : { plugin: g };
     }
-    if (k === "section" || k === "categories" || k === "close" || k === "syncProvider") return v === true ? { [k]: true } : bad("must be true");
+    if (k === "relinkTelegram") {
+      // apiVersion 29: Kino's own "Reautenticar Telegram" screen; a boolean like syncProvider, gated like the others.
+      const min = contract.manifest.screen.goRelinkTelegram.apiVersion;
+      if (this.apiVersion < min) return bad(`needs apiVersion ${min}`);
+      return v === true ? { relinkTelegram: true } : bad("must be true");
+    }
+    // apiVersion 35, additive: no apiVersion gate; only the person's own tap honours it (run.mjs / the session's rule).
+    if (k === "addShortcut") return v === true ? { addShortcut: true } : bad("must be true");
+    if (k === "section" || k === "categories" || k === "close" || k === "syncProvider" || k === "searchScreen") return v === true ? { [k]: true } : bad("must be true");
     if (!isObj(v)) return bad("is not an object");
     if (k === "search") {
       const q = (typeof opt(v, "q") === "string" ? v.q : "").trim();
-      if (q === "" || q.length > LIMITS.maxSearchQueryChars) return bad(`q must be 1 to ${LIMITS.maxSearchQueryChars} characters`);
+      // apiVersion 35 (additive): an empty or absent q is allowed (no scope: Kino's search empty, this plugin the only source; "all": as searchScreen).
+      if (q.length > LIMITS.maxSearchQueryChars) return bad(`q must be 0 to ${LIMITS.maxSearchQueryChars} characters`);
       // apiVersion 17: scope "all" searches every source; any other value (or a scope that is not text) drops the go.
       if (Object.prototype.hasOwnProperty.call(v, "scope")) {
         if (v.scope !== "all") return bad(`scope ${fmt(v.scope)} is not "all"`);
@@ -2982,7 +3080,7 @@ function answerOf(o, lang, log, allowSeries = true, settings = null, apiVersion 
   let go = null;
   const g = opt(o, "go");
   if (absent(g)) go = null;
-  else if (isObj(g)) go = reader.goOf(g, "screen: answer");
+  else if (isObj(g)) go = reader.goOf(g, "screen: answer", true);
   else log("screen: answer.go is not an object, dropped");
   let focus = null;
   const f = opt(o, "focus");
@@ -3123,6 +3221,7 @@ export function checkPanelScreen(value, lang = "es", { allowSeries = true, setti
     // apiVersion 19: a panel has no Back to hold and no Kino bar to merge with (PluginScreenSession.take logs both).
     if (root.type === "scaffold" && root.onBack) capped("screen: scaffold onBack works only on a screen, ignored in a player panel");
     if (root.type === "scaffold" && root.appBar?.mergeWithKinoBar) capped("screen: appBar mergeWithKinoBar works only on a screen, ignored in a player panel");
+    if (root.type === "scaffold" && root.immersive) capped("screen: scaffold immersive works only on a screen, ignored in a player panel");
     // Task 8j: the result's own player (a refreshMs tick's): honoured only with the playerControl capability.
     const player = panelPlayerOf(opt(v, "player"), capped);
     // Task 17 item G: a Scaffold root is always drawn in the fill layout.
@@ -3159,6 +3258,8 @@ export function checkPanelScreenAnswer(value, lang = "es", { allowSeries = true,
     if (a.go?.setExperience) { capped("panel: go.setExperience is honoured only on the plugin's own screen, dropped"); a.go = null; }
     // apiVersion 19: the plugin store is reached only from the plugin's own full screen, never from the player.
     if (a.go?.installPlugin) { capped("panel: go.installPlugin is honoured only on the plugin's own screen, dropped"); a.go = null; }
+    if (a.go?.uninstallPlugin) { capped("panel: go.uninstallPlugin is honoured only on the plugin's own screen, dropped"); a.go = null; }
+    if (a.go?.applyImageTheme) { capped("panel: go.applyImageTheme is honoured only on the plugin's own screen, dropped"); a.go = null; }
     if (a.go?.plugin) { capped("panel: go.plugin is honoured only on the plugin's own screen, dropped"); a.go = null; }
     let panel = null;
     const p = opt(v, "panel");
@@ -3757,22 +3858,25 @@ export function checkScreenForm(tree, formKey) {
 /**
  * What the kit hands `screen(context)`: `{ state, route, device, size, lang }`, the shapes the app's PluginScreenSession
  * sends: `route` is `{ name, params }` (`"main"` at the root), `size` is `{ widthClass, heightClass, orientation }`, `lang`
- * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest). [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
+ * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest), `insets` (apiVersion 35) `{ top, bottom, left, right }` in dp, all 0 here, `caps` (apiVersion 35) what this Kino draws, `[]` here. [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
  * screen (what the person or the plugin set, else the value the tree shows: the app fills those in per call and never
  * stores them; the kit has no tree yet, so pass them with --state) and `ui` the local operations' results.
  */
 export function fakeScreenContext(over = {}) {
   return {
     state: { inputs: {}, ui: { hidden: {}, enabled: {}, open: {} } }, route: { name: "main", params: {} }, device: "phone",
-    size: { widthClass: "compact", heightClass: "medium", orientation: "portrait" }, lang: "es", activeTheme: null, installed: {}, ...over,
+    size: { widthClass: "compact", heightClass: "medium", orientation: "portrait" }, lang: "es", activeTheme: null, installed: {},
+    // apiVersion 35: the safe area in dp (0 on a TV) and what this Kino draws; the kit draws none until a test says so.
+    insets: { top: 0, bottom: 0, left: 0, right: 0 }, caps: [], ...over,
   };
 }
 
-/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed }` (arg and value only when given), as the app sends it. */
-export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed } = {}) {
+/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed, insets, caps }` (arg and value only when given; insets and caps, apiVersion 35, default to zeros and `[]`), as the app sends it. */
+export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed, insets, caps } = {}) {
   const base = fakeScreenContext();
   return {
     name, ...(arg !== undefined ? { arg } : {}), ...(value !== undefined ? { value } : {}),
     state: state ?? base.state, route: route ?? base.route, device: device ?? base.device, lang: lang ?? base.lang, activeTheme: activeTheme ?? base.activeTheme, installed: installed ?? base.installed,
+    insets: insets ?? base.insets, caps: caps ?? base.caps,
   };
 }

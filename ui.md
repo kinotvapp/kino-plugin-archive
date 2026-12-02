@@ -686,7 +686,16 @@ still scroll up, Up pages it first. Right past the last tab reaches the bar's ac
 | `floatingActionButton` | a `FloatingActionButton` | none | no | above the bottom bar |
 | `bottomNavigationBar` | a `NavigationBar` | none | no | at the bottom |
 | `onBack` | action | none | no | apiVersion 19: Back sends this to you instead of leaving (Flutter's `PopScope` with `canPop: false`); no `go`; a failed or timed-out call, or a second Back meanwhile, closes the screen |
+| `immersive` | boolean | `false` | no | apiVersion 35, the root's only (check `caps` has `"immersive"`): Kino draws no title bar, your tree runs edge to edge (keep clear of the context's `insets`) and Kino ALWAYS draws its own 40 dp floating Close at the top end; draw none yourself, keep the top band dark and the top end free; `mergeWithKinoBar` is ignored, your notices bell is hidden |
 <!-- ui:props:scaffold:end -->
+
+**`immersive: true` draws the screen with no Kino bar** (apiVersion 35, Kino 0.9.94, additive; the root Scaffold's only; check
+the context's `caps` has `"immersive"`, else draw an `AppBar` with `mergeWithKinoBar`). Your tree runs edge to edge: on a phone
+under the status bar and the gesture bar, so keep controls clear of the context's `insets` (`{ top, bottom, left, right }` in dp;
+a TV has none, they are 0). Kino ALWAYS draws its own small floating Close (40 dp, translucent, at the top end inside the
+insets): draw none of your own and leave the top end free for it (about 56 dp on a phone; on a TV about 64 dp from the right edge, where plugins keep their own ~48 dp side margins). `insets` count only while the root is immersive and `left`/`right` stay 0 in 0.9.94. Kino forces light status-bar icons, so keep the top band dark, and the screen's notices bell is hidden with the bar. On a TV it is the last stop of the D-pad (Up
+from the top row reaches it, Down or Left go back to your tree). Back closes as always, and `mergeWithKinoBar` is ignored. While
+the first tree loads, a plugin that was immersive last time shows only that Close.
 
 **`onBack` is Flutter's `PopScope` with `canPop: false`** (apiVersion 19). While the screen on show declares it, the system Back
 (the phone's, the TV remote's) does not close the screen or pop a route: Kino sends you that action as the person's press (the
@@ -1024,7 +1033,8 @@ its tail corner small:
 A picture from a public https address (no host declaration needed, as for every image in Kino), or a public http one on a
 Kino that says `kino.screen.httpImages` ([http pictures](#http-pictures)). `aspect` fixes the box's
 shape; `fallback` is one node drawn in that box when the picture fails or there is no `url`, so a broken feed never shows
-a hole.
+a hole. While the picture waits, loads or fails, Kino paints a neutral placeholder fill; once it is loaded nothing is drawn
+behind it, so a transparent PNG (a scrim, a wordmark, outlined numbers) shows whatever is behind the image.
 
 > Screenshot slots: `ui-img/image-phone.png`, `ui-img/image-tv.png` (phone captured, TV pending, see [Screenshots](#screenshots)).
 
@@ -2811,6 +2821,7 @@ channel Kino tunes to for a plugin whose player tab joins live channels).
 | [`title`](#go-title) | `{ title: { ref, kind, id, title, adult } }` | this plugin's title page | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
 | [`play`](#go-play) | `{ play: { ref, kind, id, title, adult } }` | plays this plugin's title | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
 | [`search`](#go-search) | `{ search: { q } }` | Kino's search with `q` (at most 200 characters), only this plugin as the source (with `scope: "all"`, apiVersion 17, Kino's search on every source, only on the person's tap) | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
+| [`searchScreen`](#go-search-screen) | `{ searchScreen: true }` | Kino's own native search screen, empty (no query, no source narrowed to); the «send me to search» button | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
 | [`browse`](#go-browse) | `{ browse: { ref, title?, titleEn? } }` | this plugin's «Ver más» list for a `ref` | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
 | [`section`](#go-section) | `{ section: true }` | this plugin's section | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
 | [`categories`](#go-categories) | `{ categories: true }` | Kino's Categorías, this plugin's group first | a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s) |
@@ -2825,6 +2836,11 @@ channel Kino tunes to for a plugin whose player tab joins live channels).
 | [`setExperience`](#go-set-experience) | `{ setExperience: "light" | "full" }` | asks for the light or the full experience of the whole app; Kino asks the person first and changes nothing without their yes | only the person's own press or submit on your screen, from apiVersion 18 |
 | [`installPlugin`](#go-install-plugin) | `{ installPlugin: { repo } }` | Kino's own install sheet for `repo` (a plain `owner/name`); nothing installs without the person's own Instalar | only the person's own press or submit on your screen, from apiVersion 19 |
 | [`plugin`](#go-plugin) | `{ plugin: { repo, route, args, query } }` | another plugin's screen at `route` with `args`, or its search for `query`, found by `repo` (a GitHub `owner/name[/path]`) | only the person's own press or submit on your screen, from apiVersion 20 |
+| [`relinkTelegram`](#go-relink-telegram) | `{ relinkTelegram: true }` | Kino's own «Reautenticar Telegram» screen, to re-validate this device with Telegram (only for a plugin with `identity`) | only the person's own press or submit, from apiVersion 29 |
+| [`uninstallPlugin`](#go-uninstall-plugin) | `{ uninstallPlugin: { repo } }` | Kino's own uninstall question for `repo`, a plugin yours manages (`manage`); nothing is uninstalled without the person's own Desinstalar | only the person's own press or submit on your screen, from apiVersion 31 |
+| [`applyImageTheme`](#go-apply-image-theme) | `{ applyImageTheme: { name, image, colors, fit, dim } }` | Kino's own sheet offering an image as the person's theme; nothing changes without the person's own yes there | only the person's own press or submit on your screen, from apiVersion 33 |
+| [`episode`](#go-episode) | `{ episode: { origin, ref, season, episode, title, id, adult } }` | one chapter (`season`, `episode`) of another plugin's series, named by its `origin` (`owner/repo`) and its own series `ref` | only the person's own press or submit |
+| [`addShortcut`](#go-add-shortcut) | `{ addShortcut: true }` | Android's launcher pins a shortcut to this plugin on the phone's home screen (its name and icon; a tap opens Kino on its screen); the launcher's own dialog is the person's yes | only the person's own press or submit |
 <!-- ui:go:end -->
 
 > Screenshot slots: `ui-img/navigation-phone.png`, `ui-img/navigation-tv.png` (phone captured, TV pending, see [Screenshots](#screenshots)).
@@ -2866,6 +2882,24 @@ plugin learns nothing: not the results, not which plugins exist. It needs no `se
 ```json
 { "go": { "search": { "q": "big buck bunny", "scope": "all" } } }
 ```
+
+<a id="go-search-screen"></a>
+### `go.searchScreen`
+
+Opens Kino's own native search screen, empty — nothing typed and no source narrowed to, so the person searches from there. Unlike
+`search`, it carries no query (it is the «send me to search» button). Additive: an older Kino that does not know the key drops the
+whole go, the screen staying as it is. No capability is needed — it is only navigation to a Kino page.
+
+```json
+{ "go": { "searchScreen": true } }
+```
+
+### `go.search` with an empty `q`
+
+apiVersion 35, additive (check the context's `caps` has `"searchHere"`). `{ "go": { "search": { "q": "" } } }` (or no `q`) opens Kino's
+native search with an empty box, the keyboard in it and THIS plugin already chosen as the only source, as if the person had picked «Buscar
+por plugin» and then your plugin, so they type and search only in it. If the plugin cannot be searched, the normal search opens empty
+(logged). With `scope: "all"` an empty `q` behaves like `searchScreen`. Only the person's own tap or submit honours it.
 
 <a id="go-browse"></a>
 ### `go.browse`
@@ -3010,6 +3044,24 @@ choice by itself: Kino never makes a plugin the provider for them.
 - A Kino from before this shape drops the whole `go`, logged: keep a written instruction ("Abre Ajustes ▸ Conectar ▸ Proveedor")
   beside the button so the step still reads on an older Kino.
 
+<a id="go-relink-telegram"></a>
+### `go.relinkTelegram`
+
+apiVersion 29. Opens Kino's own «Reautenticar Telegram» screen, where the person re-validates this device with their Telegram
+account. It is the fix to offer when `kino.identity.telegram` answered `not_available`: instead of only writing "valida tu Telegram
+en Kino", the button takes the person to the very screen that does it. It carries nothing (`true`) and signs no one in, so pair
+it with your own "Reintentar" for when they come back.
+
+```js
+{ type: "ElevatedButton", labelText: "Validar mi Telegram", labelTextEn: "Validate my Telegram", icon: "open_in_new",
+  onPressed: { go: { relinkTelegram: true } } }
+```
+
+- Only for a plugin that declares the `identity` capability; any other plugin's is dropped, logged `not_identity`. Only from the
+  person's own press or submit, as `url` and `copy`.
+- Below apiVersion 29 the whole `go` is dropped, logged. Show the button only when `kino.pluginApiVersion >= 29` (keep a lower
+  base and opt in with `"enhancements": { "29": {} }`), and keep the written instruction beside it for an older Kino.
+
 <a id="go-use-theme"></a>
 ### `go.useTheme`
 
@@ -3085,6 +3137,54 @@ export async function screen() {
 - Only from the person's own press or submit on your screen (a tap, a submit, the answer to one, a pop-up's button): dropped,
   logged, from `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel or a notice. Below `apiVersion` 19 it is dropped.
 
+<a id="go-uninstall-plugin"></a>
+### `go.uninstallPlugin`
+
+From `apiVersion` 31: a button on your own screen that asks Kino to uninstall one of the plugins **your plugin manages** (the
+[`manage`](README.md#all-of-an-authors-plugins-consumes-by-author-apiversion-31) capability: the same GitHub owner and author
+key). Kino asks the person with its own device-wide question, the same as the Plugins screen's **Desinstalar** (who uses it, what
+stays in the library); nothing is uninstalled without that question's own confirmation, and the removal reaches the person's other
+devices like any uninstall.
+
+```js
+{ type: "TextButton", labelText: "Desinstalar", labelTextEn: "Uninstall", onPressed: { go: { uninstallPlugin: { repo: "owner/kino-plugin-x" } } } }
+```
+
+- The only field is `repo`, a plain GitHub `owner/name` (as in [`go.installPlugin`](#go-install-plugin)). A plugin your plugin does not
+  manage, one not installed, or one Kino keeps installed is dropped, logged.
+- Only from the person's own press or submit on your screen: dropped from `open`, a timer, a change, a panel or a notice. Below
+  `apiVersion` 31 it is dropped.
+
+<a id="go-apply-image-theme"></a>
+### `go.applyImageTheme`
+
+From `apiVersion` 33: a button on your own screen that offers the person **an image as their Kino theme** (a wallpaper pack, a
+"theme of the day"). Kino fetches or decodes the picture and shows its **own confirmation sheet** (the name, a preview, Usar or
+Cancelar); nothing changes without the person's own yes there.
+
+```js
+{ type: "TextButton", labelText: "Usar como tema", labelTextEn: "Use as theme",
+  onPressed: { go: { applyImageTheme: { name: "Atardecer", image: { url: "https://img.example.org/atardecer.jpg" },
+                                        colors: { accent: "#E8743B", background: "#1B1015" }, fit: "cover", dim: 0.4 } } } }
+```
+
+- `name` is 1 to 40 characters. `image` is **exactly one of** `{ url }` (https, at most 2048 characters) or `{ data, mime }` (the
+  picture's bytes as base64, at most 1,400,000 bytes decoded, `mime` one of `image/jpeg`, `image/png`, `image/webp`).
+- `colors` (optional) maps a colour role of the manifest's `appThemes` (`accent`, `background`,
+  `surface`, `textPrimary`, ...: the bare names of the `colors.*` tokens) to `#RRGGBB`, so Kino's accents follow the picture.
+  `fit` is `"cover"` (the default) or `"contain"`; `dim` is a number from 0 to 0.9: how much Kino darkens the picture under its text.
+- Inline `data` travels **only in the answer to the person's press** (a `screenEvent`'s answer); in a node's own `onPressed` it
+  would ride along with every render, so a node carries only a `url` and the whole go is dropped, logged, if it carries `data`.
+  Prefer `url` for photos and wallpapers; use inline `data` only for small images your plugin generates or already holds (it
+  travels in the answer, capped at 1.4 MB).
+  Any other field, a second image source, a non-https `url`, an unknown mime or a colour that is no role drops the whole go.
+- Kino fetches a `url` **only from your own approved `hosts`**: never a server the person typed in your settings, never plain
+  `http`, and every redirect hop is checked the same way. The picture is at most 10,000,000 bytes and must arrive within 15 s;
+  it must be a JPEG, PNG or WebP that is not animated (the server may declare any `image/*` type, a generic binary type or none: the bytes decide). For an 18+ plugin
+  the go is refused **before anything is fetched** in a kids profile, or while the person's adult content is locked.
+- Only from the person's own press or submit on your screen: dropped from `open`, a timer, a change, a panel or a notice. Below
+  `apiVersion` 33 it is dropped (feature-detect with `kino.pluginApiVersion >= 33`).
+
 <a id="go-plugin"></a>
 ### `go.plugin`
 
@@ -3142,6 +3242,57 @@ export async function screen({ installed }) {
 
 In the kit, `node sdk/run.mjs <plugin dir> screen` passes `installed` with every `recommends` entry `false`; mark some as installed
 with `--context '{"installed":{"kinotvapp/kino-plugin-archive":true}}'`.
+
+<a id="go-episode"></a>
+### `go.episode`
+
+One chapter of **another plugin's** series, named by that plugin's `owner/repo` (`origin`) and its own series `ref`, with a
+`season` and an `episode`. Additive, from Kino 0.9.94 (apiVersion 35): no `apiVersion` is needed to send it, and a Kino that
+does not know it drops the `go`.
+
+```json
+{ "type": "ElevatedButton", "labelText": "Ver el capítulo 3", "labelTextEn": "Watch episode 3",
+  "onPressed": { "go": { "episode": { "origin": "someone/kino-plugin-series", "ref": "serie/x", "season": 4, "episode": 3 } } } }
+```
+
+- `origin` is `owner/repo` (letters, digits, `.`, `_`, `-`, exactly one `/`) of at most 200 characters; `ref` 1 to 4096
+  characters; `season` 0 to 999; `episode` 1 to 9999; `title` (optional) at most 200 characters, scrubbed. Any other field
+  drops the `go`, logged.
+- `title` (optional) names the series when the origin plugin's own `episodes` answer gives no `series` title.
+- `id` (optional, 1 to 128 of `A-Z a-z 0-9 . _ ~ -`, a title go's `id` rule) is the origin plugin's own stable id for the series,
+  the `id` its cards give it: Kino's library keys the series by it. Without it the `ref` stands in, so send it whenever the
+  origin's card `id` is not its `ref`, or the chapter is saved as a second copy of the series.
+- `adult` (optional, `true` or `false`) marks an 18+ series: while the person's 18+ code is locked Kino refuses it with its own
+  locked message; unlocked, it plays without saving anything, as an 18+ title card.
+- Kino opens it in that plugin only when yours consumes it (`consumes`), and it is installed, usable, set up and allowed. The
+  chapter matching `season` AND `episode` plays (saved as that series' episode); when the series has no such chapter its page
+  opens instead.
+- Only from the person's own press or submit (a tap, a submit, the answer to one, a pop-up's button): dropped, logged, from
+  `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel or a `playerEvent`. A bell notice may carry it too
+  (`kino.notifications.post({ ..., go: { episode: {...} } })`): its tap in the Home bell plays that chapter the same way, so a
+  scheduled job that finds a new episode (it may call the doors it consumes, see
+  [Background jobs](README.md#background-jobs-schedule-jobs-jobctx)) can leave a notice that plays it.
+
+<a id="go-add-shortcut"></a>
+### `go.addShortcut`
+
+Asks Android's launcher to pin a shortcut to **your own plugin** on the phone's home screen: Kino's name and icon for your
+plugin, and a tap opens Kino straight on your screen (your section when you have no screen). Additive, from Kino 0.9.94
+(apiVersion 35): no `apiVersion` is needed to send it, and a Kino that does not know it drops the `go` (the screen stays as it
+is). The same entry exists in Kino itself, «Agregar a la pantalla de inicio» in the plugin's «Gestionar» sheet in Ajustes.
+
+```json
+{ "type": "ElevatedButton", "labelText": "Agregar ícono al inicio", "labelTextEn": "Add icon to Home screen",
+  "onPressed": { "go": { "addShortcut": true } } }
+```
+
+- The value is exactly `true`; it carries nothing, so it can only ever name the plugin that sent it, never another one.
+- The launcher shows its own confirmation: nothing is added without the person's yes there. The answer must come within 5 s of the
+  tap (later, it is dropped); the launcher is asked at most once per screen session; when the shortcut is already on the Home
+  screen Kino says «Ya está en tu pantalla de inicio» instead of asking again. On a TV, or on a launcher that
+  cannot pin shortcuts, nothing happens, so offer the button only on a phone.
+- Only from the person's own press or submit on your own screen (a tap, a submit, the answer to one, a pop-up's button): dropped,
+  logged, from `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel, a `playerEvent` and a bell notice.
 
 <a id="route"></a>
 ### Routes (`route` push and pop)
@@ -3400,7 +3551,7 @@ Style comes from fixed scales, never from free values; a value off its scale is 
 | `flex` | `weight` | 1 to 12: its share of a `Row` or `Column` | yes |
 | `crossAxisAlignment` | `align` | `start`, `center`, `end`, `stretch`: across the main axis (on a `Text`, the paragraph) | yes |
 | `mainAxisAlignment` | `justify` | `start`, `center`, `end`, `spaceBetween`, `spaceAround`: along the main axis | yes |
-| `color` |  | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `onPrimary`, `primaryContainer`, `surfaceVariant` | yes |
+| `color` |  | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `success`, `onPrimary`, `primaryContainer`, `surfaceVariant` | yes |
 | `span` |  | 1 to 12 or `"auto"` (default), only in a `Row` with `wrap: true` | yes |
 | `offset` |  | 0 to 11, only in a `Row` with `wrap: true` | yes |
 | `maxWidthFraction` |  | 0.25 to 1 in steps of 0.05: at most that share of the parent's width (exactly, with `fill`) | yes |
@@ -3443,6 +3594,8 @@ Every node takes these besides its own and the style.
 | `tooltip` | string | none | no | a node that does something: Kino's hint (`tooltipEn`), at most 80 characters; never essential information ([tooltip](#tooltip)) |
 | `enabledAt` | epoch ms | none | no | a button, a `FloatingActionButton`, a card or a `ListTile` with `onTap`: off until that time on the device's clock, then on by itself, no call to you ([text with a time](#text-time)) |
 | `canRequestFocus` | boolean | `false` | no | any node: on the TV a D-pad stop where the remote rests to read it (Kino's row look, no press); ignored where the node takes focus already and on the phone ([shared properties](#shared-properties)) |
+| `focusData` | object | none | no | apiVersion 35, a node that takes focus (check `caps` has `"focusDetails"`): `{ backdrop?, logo?, title?, titleEn?, subtitle?, subtitleEn?, ref?, kind?, id?, adult? }`, what Kino puts in the `focusSlot` nodes while this one holds the D-pad focus, with no call to you (a field left out keeps what the slot showed) |
+| `focusSlot` | `"backdrop"` \| `"title"` \| `"subtitle"` \| `"play"` \| `"logo"` | none | no | apiVersion 35: an `Image` (`backdrop`, cross-fades in), a `Text` (`title`, `subtitle`) or a button (`play`: sends `go.play { ref, kind, id, title }` from the focused data) that shows the focused node's `focusData` |
 | `loading` | boolean | `false` | no | a button, a `FloatingActionButton`, a card or a `ListTile` with `onTap`: Kino's busy look (a spinner, no press, read as busy); Kino also draws it on the node pressed while its call runs long ([busy and slow presses](#busy)) |
 <!-- ui:common:end -->
 
@@ -3480,6 +3633,15 @@ Kino never adds a component per need: a family of nodes shares one property with
   `autofocus` node in tree order. An answer's own `focus` wins and a node that still holds focus keeps it. This is mostly for
   the TV: a screen that changes on a timer (a download done, a live event over) puts the remote on its one way forward. On a
   phone a text field is never autofocused (no keyboard opens by itself). Elsewhere ignored, logged.
+- **`focusData` and `focusSlot`** (apiVersion 35, Kino 0.9.94, additive; check the context's `caps` has `"focusDetails"`) make a
+  screen follow the D-pad with no call to you. A node that takes focus carries `focusData: { backdrop?, logo?, title?, titleEn?,
+  subtitle?, subtitleEn?, ref?, kind? }`; an `Image` with `focusSlot: "backdrop"`, a `Text` with `"title"` or `"subtitle"` and
+  a button with `"play"` show what the focused node says, the moment focus reaches it: the backdrop loads first and cross-fades in
+  over 250 ms (the two neighbours on each side load ahead, and a picture that fails keeps the last good one), the texts change at
+  once, and the `play` button sends `go: { play: { ref, kind, id, title } }` from the focused node's data and the title shown, with no title to find on the canvas (drawn off while
+  it has none). A field left out keeps what the slot showed; a node without `focusData` changes nothing. The slots start with the
+  first node that has `focusData` in tree order, and a touch phone shows only that. Text limits: title 200, subtitle 300
+  characters. `adult: true` is refused while the 18+ code is locked and the `play` slot replaces the button's own `onTap`. `focusData` works on nodes that take focus: the items of a `titleRail` or `titleGrid` carry none, so build TV rows of `titleCard` nodes. Elsewhere ignored, logged. Logo (additive, `caps` has `"focusLogo"`): `focusData.logo` is a picture address as `backdrop`; an `Image` with `focusSlot: "logo"` shows it like the backdrop (a failed logo keeps the last good one, the neighbours' logos load ahead) and the `"title"` text is not drawn while the focused node has a logo; with none the logo slot takes no space and the text shows. Without the capability draw the first title's backdrop and text, fixed.
 - **`canRequestFocus: true`** (Flutter's name) on any node that takes no focus of its own (a status `Card`, a `Text`, a
   `Row`, a `Column`, a `DataTable`, a `MaterialBanner` without an action): on the TV it becomes a D-pad stop where the remote
   rests to read it, in Kino's row look (a tonal tint and an accent underline, never the white ring), with no press (OK does
@@ -3559,7 +3721,7 @@ jump; an animation never delays a press or focus; at most 24 animating nodes a s
 | Spacing (`padding`, `margin`, `gap`) | 0, 4, 8, 12, 16, 24, 32, 48 |
 | Sizes (`width`, `height`, `minHeight`) | 16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640 |
 | Corners (`borderRadius`) | `none`, `small`, `medium`, `large`, `full` (one for every corner, or a map per corner) |
-| Colour roles (`color`) | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `onPrimary`, `primaryContainer`, `surfaceVariant` |
+| Colour roles (`color`) | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `success`, `onPrimary`, `primaryContainer`, `surfaceVariant` |
 | Roles (`MaterialBanner`, a toast) | `info`, `warning`, `error`, `success` |
 | Text styles (`Text.style`) | `hero`, `h1`, `h2`, `h3`, `h4`, `h5`, `p`, `caption`, `label` |
 | Card sizes (`titleCard`, `titleRail`, `QrImage`) | `small`, `medium`, `large` |

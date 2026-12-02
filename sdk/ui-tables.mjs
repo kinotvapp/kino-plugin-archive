@@ -335,6 +335,7 @@ export const PROPS = {
     ["floatingActionButton", "a `FloatingActionButton`", "none", "above the bottom bar"],
     ["bottomNavigationBar", "a `NavigationBar`", "none", "at the bottom"],
     ["onBack", ACTION, "none", `apiVersion ${S.scaffold.backApiVersion}: Back sends this to you instead of leaving (Flutter's \`PopScope\` with \`canPop: false\`); no \`go\`; a failed or timed-out call, or a second Back meanwhile, closes the screen`],
+    [S.scaffoldImmersive.field, "boolean", "`false`", `apiVersion 35, the root's only (check \`caps\` has \`"immersive"\`): Kino draws no title bar, your tree runs edge to edge (keep clear of the context's \`insets\`) and Kino ALWAYS draws its own ${S.scaffoldImmersive.floatingCloseDp} dp floating Close at the top end; draw none yourself, keep the top band dark and the top end free; \`mergeWithKinoBar\` is ignored, your notices bell is hidden`],
   ],
   appBar: [
     ["title", "string or a node", "none", `a string (\`titleEn\` its twin) is read as a heading; or, Flutter's way, any node (a \`TabBar\`, a \`Row\` of buttons...; at most ${S.scaffold.maxAppBarTitleNodes} nodes) in the room left of the actions`],
@@ -436,6 +437,8 @@ const COMMON = [
   [S.tooltip.field, "string", "none", `a node that does something: Kino's hint (\`tooltipEn\`), at most ${S.tooltip.maxChars} characters; never essential information ([tooltip](#tooltip))`],
   [S.enabledAt.field, "epoch ms", "none", "a button, a `FloatingActionButton`, a card or a `ListTile` with `onTap`: off until that time on the device's clock, then on by itself, no call to you ([text with a time](#text-time))"],
   [S.canRequestFocus.field, "boolean", "`false`", "any node: on the TV a D-pad stop where the remote rests to read it (Kino's row look, no press); ignored where the node takes focus already and on the phone ([shared properties](#shared-properties))"],
+  [S.focusDetails.dataField, "object", "none", `apiVersion 35, a node that takes focus (check \`caps\` has \`"focusDetails"\`): \`{ ${S.focusDetails.dataFields.join("?, ")}? }\`, what Kino puts in the \`focusSlot\` nodes while this one holds the D-pad focus, with no call to you (a field left out keeps what the slot showed)`],
+  [S.focusDetails.slotField, Object.keys(S.focusDetails.slots).map((k) => `\`"${k}"\``).join(" \\| "), "none", "apiVersion 35: an `Image` (`backdrop`, cross-fades in), a `Text` (`title`, `subtitle`) or a button (`play`: sends `go.play { ref, kind, id, title }` from the focused data) that shows the focused node's `focusData`"],
   [S.pressBudget.loadingField, "boolean", "`false`", "a button, a `FloatingActionButton`, a card or a `ListTile` with `onTap`: Kino's busy look (a spinner, no press, read as busy); Kino also draws it on the node pressed while its call runs long ([busy and slow presses](#busy))"],
 ];
 
@@ -499,6 +502,7 @@ const GO_FIELDS = {
   title: `\`{ title: { ${S.goTitleFields.join(", ")} } }\``,
   play: `\`{ play: { ${S.goTitleFields.join(", ")} } }\``,
   search: "`{ search: { q } }`",
+  searchScreen: "`{ searchScreen: true }`",
   browse: "`{ browse: { ref, title?, titleEn? } }`",
   section: "`{ section: true }`",
   categories: "`{ categories: true }`",
@@ -509,35 +513,49 @@ const GO_FIELDS = {
   copy: `\`{ copy: { ${S.goCopy.fields.join(", ")} } }\``,
   liveChannel: `\`{ liveChannel: { ${S.goLiveChannel.fields.join(", ")} } }\``,
   syncProvider: "`{ syncProvider: true }`",
+  relinkTelegram: "`{ relinkTelegram: true }`",
   useTheme: `\`{ useTheme: { ${S.goUseTheme.fields.join(", ")} } }\``,
   installPlugin: `\`{ installPlugin: { ${S.goInstallPlugin.fields.join(", ")} } }\``,
+  uninstallPlugin: `\`{ uninstallPlugin: { ${S.goUninstallPlugin.fields.join(", ")} } }\``,
+  applyImageTheme: `\`{ applyImageTheme: { ${S.goApplyImageTheme.fields.join(", ")} } }\``,
   plugin: `\`{ plugin: { ${S.goPlugin.fields.join(", ")} } }\``,
+  episode: `\`{ episode: { ${S.goEpisode.fields.join(", ")} } }\``,
+  addShortcut: "`{ addShortcut: true }`",
   setExperience: `\`{ setExperience: ${S.goSetExperience.words.map((w) => `"${w}"`).join(" | ")} }\``,
 };
 const GO_OPENS = {
   title: "this plugin's title page",
   play: "plays this plugin's title",
   search: `Kino's search with \`q\` (at most ${L.maxSearchQueryChars} characters), only this plugin as the source (with \`scope: "all"\`, apiVersion 17, Kino's search on every source, only on the person's tap)`,
+  searchScreen: "Kino's own native search screen, empty (no query, no source narrowed to); the «send me to search» button",
   browse: "this plugin's «Ver más» list for a `ref`",
   section: "this plugin's section",
   categories: "Kino's Categorías, this plugin's group first",
   close: "closes the screen",
   screen: `this plugin's own screen at \`route\` (at most ${L.maxGoRouteChars} characters) with \`args\` (at most ${n(L.maxGoArgsBytes)} bytes)`,
   titleByIds: "Kino's own title page for TMDB or IMDb ids, with every source the person has",
+  episode: "one chapter (`season`, `episode`) of another plugin's series, named by its `origin` (`owner/repo`) and its own series `ref`",
   url: "an https link in the browser, after Kino's own sheet (a QR code on a TV)",
   copy: `Kino copies \`text\` (at most ${S.goCopy.maxTextChars} characters, ${S.goCopy.maxLines} lines) and shows its own «Copiado» toast; a TV cannot`,
   liveChannel: "tunes the player to an En vivo provider's channel (only for a plugin whose player tab joins live channels)",
   syncProvider: "Kino's sync-provider settings (Ajustes ▸ Conectar ▸ Proveedor), where the person picks this plugin (only for a plugin with `syncProvider`)",
+  addShortcut: "Android's launcher pins a shortcut to this plugin on the phone's home screen (its name and icon; a tap opens Kino on its screen); the launcher's own dialog is the person's yes",
+  relinkTelegram: "Kino's own «Reautenticar Telegram» screen, to re-validate this device with Telegram (only for a plugin with `identity`)",
   useTheme: "turns on one of this plugin's own `appThemes` as Apariencia does, or back to Kino's theme with `theme: null`; Kino shows its own toast",
   setExperience: "asks for the light or the full experience of the whole app; Kino asks the person first and changes nothing without their yes",
   installPlugin: "Kino's own install sheet for `repo` (a plain `owner/name`); nothing installs without the person's own Instalar",
+  uninstallPlugin: "Kino's own uninstall question for `repo`, a plugin yours manages (`manage`); nothing is uninstalled without the person's own Desinstalar",
+  applyImageTheme: "Kino's own sheet offering an image as the person's theme; nothing changes without the person's own yes there",
   plugin: "another plugin's screen at `route` with `args`, or its search for `query`, found by `repo` (a GitHub `owner/name[/path]`)",
 };
-const goFrom = (g) => g === "plugin" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goPlugin.apiVersion}`
+const goFrom = (g) => g === "relinkTelegram" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")}, from apiVersion ${S.goRelinkTelegram.apiVersion}`
+  : g === "plugin" ?`only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goPlugin.apiVersion}`
+  : g === "applyImageTheme" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goApplyImageTheme.apiVersion}`
+  : g === "uninstallPlugin" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goUninstallPlugin.apiVersion}`
   : g === "installPlugin" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goInstallPlugin.apiVersion}`
   : g === "setExperience" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goSetExperience.apiVersion}`
   : g === "useTheme" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goUseTheme.apiVersion}`
-  : g === "titleByIds" || g === "url" || g === "copy" || g === "liveChannel" || g === "syncProvider"
+  : g === "titleByIds" || g === "url" || g === "copy" || g === "liveChannel" || g === "syncProvider" || g === "episode" || g === "addShortcut"
   ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")}`
   : g === "screen" ? "a tap or an answer, `open`'s included" : "a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s)";
 

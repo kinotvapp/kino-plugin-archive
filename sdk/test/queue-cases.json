@@ -1,0 +1,854 @@
+[
+ {
+  "name": "add next goes to the front in the given order",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "tracks": [
+      "a",
+      "b"
+     ],
+     "position": "next"
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "a",
+      "b",
+      "u1",
+      "u2"
+     ],
+     "current": "c"
+    }
+   }
+  ]
+ },
+ {
+  "name": "add end appends in the given order",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "tracks": [
+      "a",
+      "b"
+     ],
+     "position": "end"
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "u1",
+      "u2",
+      "a",
+      "b"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "add of exactly 50 tracks is accepted",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "count": 50,
+     "position": "end"
+    },
+    "expect": {
+     "code": "ok",
+     "upcomingCount": 50
+    }
+   }
+  ]
+ },
+ {
+  "name": "add of more than 50 tracks is refused too_many and adds nothing",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1"
+   ]
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "count": 51,
+     "position": "end"
+    },
+    "expect": {
+     "code": "too_many",
+     "upcoming": [
+      "u1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "add that would pass 500 upcoming is refused too_many, all or nothing",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [],
+   "upcomingCount": 499
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "tracks": [
+      "a",
+      "b"
+     ],
+     "position": "end"
+    },
+    "expect": {
+     "code": "too_many",
+     "upcomingCount": 499
+    }
+   }
+  ]
+ },
+ {
+  "name": "add that reaches exactly 500 upcoming is accepted",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [],
+   "upcomingCount": 498
+  },
+  "ops": [
+   {
+    "op": "add",
+    "args": {
+     "tracks": [
+      "a",
+      "b"
+     ],
+     "position": "end"
+    },
+    "expect": {
+     "code": "ok",
+     "upcomingCount": 500
+    }
+   }
+  ]
+ },
+ {
+  "name": "remove of the current track is refused invalid_request",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1"
+   ]
+  },
+  "ops": [
+   {
+    "op": "remove",
+    "args": {
+     "ref": "c"
+    },
+    "expect": {
+     "code": "invalid_request",
+     "current": "c",
+     "upcoming": [
+      "u1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "remove of an unknown id is refused not_found",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1"
+   ]
+  },
+  "ops": [
+   {
+    "op": "remove",
+    "args": {
+     "queueId": "q-nope"
+    },
+    "expect": {
+     "code": "not_found",
+     "upcoming": [
+      "u1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "remove of an upcoming track and of a history track",
+  "seed": {
+   "history": [
+    "h1",
+    "h2"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "remove",
+    "args": {
+     "ref": "u1"
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "u2"
+     ]
+    }
+   },
+   {
+    "op": "remove",
+    "args": {
+     "ref": "h1"
+    },
+    "expect": {
+     "code": "ok",
+     "history": [
+      "h2"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "move clamps the index to the upcoming list",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2",
+    "u3"
+   ]
+  },
+  "ops": [
+   {
+    "op": "move",
+    "args": {
+     "ref": "u1",
+     "toIndex": 99
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "u2",
+      "u3",
+      "u1"
+     ]
+    }
+   },
+   {
+    "op": "move",
+    "args": {
+     "ref": "u3",
+     "toIndex": -5
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "u3",
+      "u2",
+      "u1"
+     ]
+    }
+   },
+   {
+    "op": "move",
+    "args": {
+     "ref": "u1",
+     "toIndex": 1
+    },
+    "expect": {
+     "code": "ok",
+     "upcoming": [
+      "u3",
+      "u1",
+      "u2"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "move of the current or a history track is refused invalid_request",
+  "seed": {
+   "history": [
+    "h1"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "move",
+    "args": {
+     "ref": "c",
+     "toIndex": 0
+    },
+    "expect": {
+     "code": "invalid_request",
+     "upcoming": [
+      "u1",
+      "u2"
+     ]
+    }
+   },
+   {
+    "op": "move",
+    "args": {
+     "ref": "h1",
+     "toIndex": 0
+    },
+    "expect": {
+     "code": "invalid_request",
+     "upcoming": [
+      "u1",
+      "u2"
+     ],
+     "history": [
+      "h1"
+     ]
+    }
+   },
+   {
+    "op": "move",
+    "args": {
+     "queueId": "q-nope",
+     "toIndex": 0
+    },
+    "expect": {
+     "code": "not_found"
+    }
+   }
+  ]
+ },
+ {
+  "name": "playAt an upcoming track sends the ones before it to history",
+  "seed": {
+   "history": [
+    "h1"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2",
+    "u3"
+   ]
+  },
+  "ops": [
+   {
+    "op": "playAt",
+    "args": {
+     "ref": "u2"
+    },
+    "expect": {
+     "returns": "u2",
+     "current": "u2",
+     "history": [
+      "h1",
+      "c",
+      "u1"
+     ],
+     "upcoming": [
+      "u3"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "playAt a history track puts the history after it and the current back in front of upcoming",
+  "seed": {
+   "history": [
+    "h1",
+    "h2",
+    "h3"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1"
+   ]
+  },
+  "ops": [
+   {
+    "op": "playAt",
+    "args": {
+     "ref": "h2"
+    },
+    "expect": {
+     "returns": "h2",
+     "current": "h2",
+     "history": [
+      "h1"
+     ],
+     "upcoming": [
+      "h3",
+      "c",
+      "u1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "playAt an unknown id returns nothing and changes nothing",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [
+    "u1"
+   ]
+  },
+  "ops": [
+   {
+    "op": "playAt",
+    "args": {
+     "queueId": "q-nope"
+    },
+    "expect": {
+     "returns": null,
+     "current": "c",
+     "upcoming": [
+      "u1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "clear empties upcoming only",
+  "seed": {
+   "history": [
+    "h1"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "clear",
+    "expect": {
+     "code": "ok",
+     "upcoming": [],
+     "history": [
+      "h1"
+     ],
+     "current": "c"
+    }
+   }
+  ]
+ },
+ {
+  "name": "next and previous walk the queue",
+  "seed": {
+   "history": [
+    "h1"
+   ],
+   "current": "c",
+   "upcoming": [
+    "u1",
+    "u2"
+   ]
+  },
+  "ops": [
+   {
+    "op": "next",
+    "expect": {
+     "returns": "u1",
+     "current": "u1",
+     "history": [
+      "h1",
+      "c"
+     ],
+     "upcoming": [
+      "u2"
+     ]
+    }
+   },
+   {
+    "op": "previous",
+    "expect": {
+     "returns": "c",
+     "current": "c",
+     "history": [
+      "h1"
+     ],
+     "upcoming": [
+      "u1",
+      "u2"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "next at the end and previous at the start return nothing",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "next",
+    "expect": {
+     "returns": null,
+     "current": "c"
+    }
+   },
+   {
+    "op": "previous",
+    "expect": {
+     "returns": null,
+     "current": "c"
+    }
+   }
+  ]
+ },
+ {
+  "name": "three empty or failed answers in a row stop asking",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "wants",
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "upNextFailed",
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "wants",
+    "expect": {
+     "wants": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "a non-empty answer resets the strikes",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": [
+      "x"
+     ]
+    },
+    "expect": {
+     "wants": false,
+     "upcoming": [
+      "x"
+     ]
+    }
+   },
+   {
+    "op": "next",
+    "expect": {
+     "returns": "x",
+     "wants": true,
+     "upcoming": []
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "upNextFailed",
+    "expect": {
+     "wants": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "a person's add does not reset the strikes and a suppressed queue never asks",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {}
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "appendUpNext",
+    "args": {
+     "tracks": []
+    },
+    "expect": {}
+   },
+   {
+    "op": "add",
+    "args": {
+     "tracks": [
+      "a"
+     ],
+     "position": "end"
+    },
+    "expect": {
+     "code": "ok",
+     "wants": false
+    }
+   },
+   {
+    "op": "next",
+    "expect": {
+     "returns": "a",
+     "wants": true
+    }
+   },
+   {
+    "op": "markAsking",
+    "expect": {}
+   },
+   {
+    "op": "upNextFailed",
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "wants",
+    "expect": {
+     "wants": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "upNextSuppressed turns wanting off",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": []
+  },
+  "ops": [
+   {
+    "op": "suppress",
+    "args": {
+     "value": true
+    },
+    "expect": {
+     "wants": false
+    }
+   },
+   {
+    "op": "suppress",
+    "args": {
+     "value": false
+    },
+    "expect": {
+     "wants": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "list() and upNext's queue send a window: the last listHistory played and the next listUpcoming, with the totals",
+  "seed": {
+   "history": [],
+   "current": "c",
+   "upcoming": [],
+   "libraryHistoryCount": 150,
+   "libraryUpcomingCount": 600
+  },
+  "ops": [
+   {
+    "op": "wants",
+    "expect": {
+     "list": {
+      "history": 100,
+      "upcoming": 500,
+      "historyTotal": 150,
+      "upcomingTotal": 600,
+      "firstHistory": "lh51",
+      "lastHistory": "lh150",
+      "firstUpcoming": "lu1",
+      "lastUpcoming": "lu500"
+     }
+    }
+   },
+   {
+    "op": "next",
+    "expect": {
+     "returns": "lu1",
+     "list": {
+      "history": 100,
+      "upcoming": 500,
+      "historyTotal": 151,
+      "upcomingTotal": 599,
+      "firstHistory": "lh52",
+      "lastHistory": "c",
+      "firstUpcoming": "lu2",
+      "lastUpcoming": "lu501"
+     }
+    }
+   }
+  ]
+ }
+]

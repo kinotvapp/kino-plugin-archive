@@ -38,7 +38,7 @@ const codeOf = async (promise) => { try { await promise; } catch (e) { return e.
 
 test("the contract carries the protocol: apiVersion 20 from Kino 0.9.81, the app's limits and error codes", () => {
   const P = contract.protocol;
-  assert.equal(contract.maxApiVersion, 27);
+  assert.equal(contract.maxApiVersion, 35);
   assert.equal(contract.apiVersionFromApp["20"], "0.9.81");
   assert.deepEqual([P.provides.maxDoors, P.provides.maxCallsPerDoor, P.provides.maxStreamsPerDoor, P.consumes.maxEntries], [4, 16, 8, 8]);
   assert.deepEqual([P.call.timeoutMs, P.call.maxCalls, P.call.windowMs, P.call.maxPayloadBytes], [10000, 30, 10000, 65536]);
@@ -143,17 +143,28 @@ test("provider_failed, rate_limited and provider_missing", async () => {
   assert.equal(await codeOf(createKino(m).kino.plugins.call("tmdb", "random", {})), "provider_missing");
 });
 
-test("kino.plugins exists only from apiVersion 20, and not in a background job", async () => {
+test("kino.plugins exists only from apiVersion 20; a background job may call it from apiVersion 35, each call one request", async () => {
   // Without consumes (and below apiVersion 20) it is no screen-only consumer: an ordinary screen plugin needs a host.
   const old = { ...manifestOf(consumerDir), apiVersion: 14, hosts: ["image.tmdb.org"] };
   delete old.consumes;
   const m = validateManifest(JSON.stringify(old));
   assert.equal(m.ok, true, JSON.stringify(m));
   assert.equal(createKino(m.manifest).kino.plugins, undefined);
-  assert.ok(contract.kinoJobs.forbiddenApis.includes("kino.plugins"));
+  // apiVersion 35 (additiveFromApp "job.plugins"): on the job's allow-list, refused in a foreign profile's turn.
+  assert.ok(contract.kinoJobs.availableApis.includes("kino.plugins"));
+  assert.ok(!contract.kinoJobs.forbiddenApis.includes("kino.plugins"));
+  assert.ok(contract.kinoJobs.perProfileRefusedApis.includes("kino.plugins"));
+  assert.equal(contract.additiveFromApp["job.plugins"], "0.9.94");
   const kino = await consumerKino();
-  const inJob = jobKino(kino, jobBudget({ maxFetches: 10 }), () => {});
-  assert.equal(await codeOf(inJob.plugins.call("tmdb", "random", {})), "not_allowed");
+  const budget = jobBudget({ maxFetches: 2 });
+  const inJob = jobKino(kino, budget, () => {});
+  assert.equal((await inJob.plugins.call("tmdb", "random", {})).title, "The Matrix");
+  assert.equal(budget.fetches, 1);
+  // A refused call counts too (charged before its arguments are read, as the app's doorRequest).
+  assert.equal(await codeOf(inJob.plugins.call("tmdb", 7)), "bad_input");
+  assert.equal(budget.fetches, 2);
+  assert.equal(await codeOf(inJob.plugins.call("tmdb", "random", {})), "rate_limited");
+  assert.equal(budget.exceeded, "cap_fetches");
 });
 
 test("a stream's poll: items checked against the stream's out, the cursor handed back", async () => {
