@@ -216,3 +216,9 @@ test("run.mjs job runs job(ctx) with the context and prints what it spent", () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("kino.theme in a job resolves not_allowed like the app, never rejects", async () => {
+  const k = jobKino({ theme: { applyFromUrl: async () => ({ applied: true }), applyFromImage: async () => ({ applied: true }) } }, jobBudget());
+  assert.deepEqual(await k.theme.applyFromUrl({ url: "https://example.com/a.jpg", name: "x" }), { applied: false, error: "not_allowed" });
+  assert.deepEqual(await k.theme.applyFromImage({}), { applied: false, error: "not_allowed" });
+});

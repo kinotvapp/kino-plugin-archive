@@ -63,6 +63,58 @@ test("lyrics: parse reads the label and the matched duration when they are sane"
   assert.equal(bad.matchDurationMs, null);
 });
 
+const wordLine = (text, words, extra = {}) => ({ synced: [{ ms: 1000, text, words, ...extra }] });
+const w = (ms, text, endMs) => (endMs === undefined ? { ms, text } : { ms, text, endMs });
+
+test("lyrics: words that spell the line are kept with their times", () => {
+  const l = lyricsAnswer({ synced: [{ ms: 1000, endMs: 3000, text: "Hello world", words: [w(1000, "Hel", 1400), w(1400, "lo "), w(2000, "world", 2900)] }] }).synced[0];
+  assert.equal(l.endMs, 3000);
+  assert.deepEqual(l.words.map((x) => x.text), ["Hel", "lo ", "world"]);
+  assert.equal(l.words[1].endMs, null);
+  assert.equal(l.words[0].endMs, 1400);
+});
+
+test("lyrics: words whose join differs only by outer spaces are kept", () => {
+  assert.equal(lyricsAnswer(wordLine("Hello world", [w(1000, "Hello "), w(2000, "world ")])).synced[0].words.length, 2);
+});
+
+test("lyrics: words that do not spell the line are dropped, the line stays", () => {
+  const drops = [];
+  const l = lyricsAnswer(wordLine("Hello world", [w(1000, "Hello"), w(2000, "there")]), (d) => drops.push(d)).synced[0];
+  assert.equal(l.text, "Hello world");
+  assert.equal(l.words, undefined);
+  assert.equal(drops.length, 1);
+  assert.ok(drops[0].startsWith("lyrics: ") && !drops[0].includes("Hello"));
+});
+
+test("lyrics: words out of order, with a bad ms, an empty text or over the cap are dropped as a whole", () => {
+  const letters = "a".repeat(121);
+  const cases = [
+    wordLine("ab", [w(2000, "a"), w(1000, "b")]),
+    wordLine("ab", [w(1000, "a"), { ms: "x", text: "b" }]),
+    wordLine("ab", [w(1000, "ab"), w(1500, "")]),
+    wordLine(letters, [...letters].map((_, i) => w(1000 + i, "a"))),
+  ];
+  for (const c of cases) {
+    const drops = [];
+    const f = lyricsAnswer(c, (d) => drops.push(d));
+    assert.equal(f.synced.length, 1);
+    assert.equal(f.synced[0].words, undefined);
+    assert.equal(drops.length, 1);
+  }
+});
+
+test("lyrics: a line endMs not after ms is ignored", () => {
+  const l = lyricsAnswer({ synced: [{ ms: 5000, endMs: 5000, text: "a", words: [w(5000, "a", 5000)] }] }).synced[0];
+  assert.equal(l.endMs, undefined);
+  assert.equal(l.words[0].endMs, null);
+});
+
+test("lyrics: answers without words parse exactly as before", () => {
+  const f = parse(`{"synced":${synced(0, 1000, 2000)}}`);
+  assert.ok(f.synced.every((l) => !("words" in l) && !("endMs" in l)));
+});
+
 test("lyrics: shown follows the plausible rule", () => {
   const s = synced(0, 100000, 214000);
   assert.equal(lyricsShown(found({ s, plain: "p", match: 214000 }), 215000), "synced");

@@ -83,6 +83,10 @@ export function jobKino(kino, budget, log = () => {}) {
     else if (value !== null && typeof value === "object") out[name] = new Proxy({}, { get: () => deepRefused(api) });
     else out[name] = value; // a plain value (a version, a flag) reaches nothing
   }
+  // kino.theme answers like the app: never a rejection, a job has nobody to ask.
+  if (kino.theme !== null && typeof kino.theme === "object") {
+    out.theme = Object.freeze(Object.fromEntries(Object.keys(kino.theme).map((f) => [f, async () => { log(`Kino: kino.theme.${f} is not available in a scheduled job (refused)`); return { applied: false, error: "not_allowed" }; }])));
+  }
   // apiVersion 17: kino.tmdb, each call one of the run's requests (the app's PluginKinoServices.tmdb).
   if (typeof kino.tmdb === "function") out.tmdb = (...args) => (budget.takeFetch() ? kino.tmdb(...args) : Promise.reject(limitError()));
   // apiVersion 35 (additiveFromApp "job.plugins"): call, callAll and providers to the doors the plugin consumes, each one of the

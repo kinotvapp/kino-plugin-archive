@@ -28,8 +28,8 @@ test("contract: applyImageTheme is the twenty-first shape, apiVersion 33, with t
   assert.deepEqual(A.fits, ["cover", "contain"]);
   assert.equal(A.maxDim, 0.9);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);
-  assert.equal(contract.maxApiVersion, 36);
-  assert.equal(contract.apiVersion, 36);
+  assert.equal(contract.maxApiVersion, 37);
+  assert.equal(contract.apiVersion, 37);
   assert.equal(contract.apiVersionFromApp["33"], "0.9.93");
 });
 
@@ -89,6 +89,31 @@ test("each bad value drops the whole go, with the app's reason", () => {
   }
   const notObj = answerGo({ applyImageTheme: "x" });
   assert.ok(notObj.dropped.some((d) => d.includes("go.applyImageTheme is not an object")));
+});
+
+test("colors.primary is read as accent; with accent too it is refused", () => {
+  const r = answerGo({ applyImageTheme: { name: "A", image: { url }, colors: { primary: "#FB7299" } } });
+  assert.deepEqual(r.dropped, []);
+  assert.deepEqual(r.go.applyImageTheme.colors, { accent: "#FB7299" });
+  const both = answerGo({ applyImageTheme: { name: "A", image: { url }, colors: { primary: "#FB7299", accent: "#FF0000" } } });
+  assert.equal(both.go ?? null, null);
+  assert.ok(both.dropped.some((d) => d.includes("primary is accent: give one")), both.dropped.join("\n"));
+});
+
+test("a data: url prefix sets the mime; a different mime or an unsupported type is refused", () => {
+  const ok = answerGo({ applyImageTheme: { name: "A", image: { data: `data:image/png;base64,${data}` } } });
+  assert.deepEqual(ok.dropped, []);
+  assert.deepEqual(ok.go.applyImageTheme.image, { data, mime: "image/png" });
+  const cases = [
+    [{ data: `data:image/png;base64,${data}`, mime: "image/jpeg" }, "image.mime does not match the data: prefix"],
+    [{ data: `data:image/gif;base64,${data}` }, "image.mime must be"],
+    [{ data }, "image.mime must be"],
+  ];
+  for (const [image, why] of cases) {
+    const r = answerGo({ applyImageTheme: { name: "A", image } });
+    assert.equal(r.go ?? null, null, why);
+    assert.ok(r.dropped.some((d) => d.includes(`go.applyImageTheme ${why}`)), `${why}\n${r.dropped.join("\n")}`);
+  }
 });
 
 test("inline data of exactly the cap is kept", () => {

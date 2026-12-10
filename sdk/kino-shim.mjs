@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allowsByteSource, allowsImageRefs, queueTracksOf, anyFetchRefusal, BYTE_STREAM_INVALID, byteSourceOf, readAnswer, readRangeProblem, anyHostBudget, contract, featureApiVersion, fetchAnyHost, hostMatches, imageAnswer, isPublicIpv4Literal, imageRefOf, isUserServer, kb, schemeAllowed, syncCallCap } from "./contract.mjs";
+import { applyImageThemeGoOf, allowsByteSource, allowsImageRefs, queueTracksOf, anyFetchRefusal, BYTE_STREAM_INVALID, byteSourceOf, readAnswer, readRangeProblem, anyHostBudget, contract, featureApiVersion, fetchAnyHost, hostMatches, imageAnswer, isPublicIpv4Literal, imageRefOf, isUserServer, kb, schemeAllowed, syncCallCap } from "./contract.mjs";
 import { decodeCipherKey } from "./seal.mjs";
 import { keepsAddresses } from "./screen.mjs";
 import { filterRelevant, shortQuery, sortBySimilarity } from "./kino-rank.mjs";
@@ -2432,6 +2432,35 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     return Object.freeze({ scan });
   })();
 
+  // --- kino.theme (apiVersion 37, contract.theme): the function form of go.applyImageTheme. The app asks the person in its own
+  // sheet; the kit has no person, so it prints what Kino would do and answers { applied: true }. The request is the go's value,
+  // checked by the shared validator (a TypeError, as the prelude throws). Where it may run is the QR rule minus panelAction.
+  const themeApi = (() => {
+    if (featureApiVersion(manifest) < contract.theme.apiVersion) return null;
+    const T = contract.theme;
+    const call = async (fn, o) => {
+      await null;
+      if (o === null || typeof o !== "object" || Array.isArray(o)) throw new TypeError(`kino.theme.${fn} takes an object`);
+      const { name, colors, fit, dim } = o;
+      let image;
+      if (fn === "applyFromUrl") image = { url: o.url };
+      else {
+        if (typeof o.base64 !== "string") throw new TypeError("kino.theme.applyFromImage: base64 must be a string");
+        // Prelude's cap: the base64 of maxDataBytes, a data: prefix not counted.
+        if (o.base64.replace(/^data:[^,]*,/, "").length > Math.ceil(T.maxDataBytes / 3) * 4) throw new TypeError(`kino.theme.applyFromImage: base64 is over ${T.maxDataBytes} bytes`);
+        image = { data: o.base64, ...(o.mime !== undefined ? { mime: o.mime } : {}) };
+      }
+      let why = null;
+      const go = applyImageThemeGoOf({ name, image, ...(colors !== undefined ? { colors } : {}), ...(fit !== undefined ? { fit } : {}), ...(dim !== undefined ? { dim } : {}) }, true, (m) => { why = m; });
+      if (go === null) throw new TypeError(`kino.theme.${fn}: ${why}`);
+      const o2 = currentQrOrigin();
+      if (!T.fromExports.includes(o2.fn) || !qrScanOriginAllowed(o2)) return { applied: false, error: "not_allowed" };
+      process.stderr.write(`· kino.theme: Kino would ${go.image.url ? `fetch ${go.image.url}` : `decode the ${go.image.mime} you sent`}, and ask the person "${go.name}"\n`);
+      return { applied: true };
+    };
+    return Object.freeze({ applyFromUrl: (o) => call("applyFromUrl", o), applyFromImage: (o) => call("applyFromImage", o) });
+  })();
+
   // --- kino.progress (apiVersion 22, capability "progress"): the app's PluginProgress (the argument rules), PluginProgressStore
   // (what is kept) and PluginProgressBridge (the answers), in memory for this run. Kino draws nothing from it: the plugin builds
   // its own shelf from `list`, and `resume` is its own opaque JSON that is handed back as it was set. Limits and codes are
@@ -2648,16 +2677,21 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     const secretMax = Object.fromEntries(passwords.map((x) => [x.key, contract.settings.types.password.maxChars]));
     const available = typeof visualBrowser === "function";
     let open = false;
+    // With an approved fetchHosts "any" the sheet names the start URL's host first when no declared host covers it (no new text).
+    const sheetHosts = (url) => {
+      const h = new URL(url).hostname;
+      return [...(anyHost && !hostMatches(h, manifest.hosts || []) ? [h] : []), ...(manifest.hosts || [])];
+    };
     const openWindow = async (options) => {
       await null;
-      const parsed = visualBrowserOptions(options, manifest.hosts || [], passwords.map((x) => x.key));
+      const parsed = visualBrowserOptions(options, manifest.hosts || [], passwords.map((x) => x.key), anyHost);
       if (parsed.error) throw kinoError("bad_args", parsed.error);
       if (!available) throw kinoError("unavailable", "kino.visualBrowser.open: this device can't open a browser window for the person (without a WebView to show it on)");
       if (!qrScanOriginAllowed(currentQrOrigin())) throw kinoError("forbidden", VISUAL_BROWSER_ONLY_FROM);
       if (open) throw kinoError("busy", "kino.visualBrowser.open: a window is already open");
       open = true;
       try {
-        const r = (await visualBrowser({ options: parsed.options, hosts: [...(manifest.hosts || [])] })) || { status: "closed" };
+        const r = (await visualBrowser({ options: parsed.options, hosts: sheetHosts(parsed.options.url) })) || { status: "closed" };
         // thenEvent: after the write, the `deliverScreenEvent(name, arg)` option of createKino stands in for the open screen's session.
         const fromScreen = currentQrOrigin().screen;
         const answer = visualBrowserAnswer(parsed.options, r, (pieces, then) => {
@@ -2753,6 +2787,8 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     ...(catalogApi ? { catalog: catalogApi } : {}),
     // apiVersion 13, capability "qrScan": undefined without it, like the app.
     ...(qrApi ? { qr: qrApi } : {}),
+    // apiVersion 37: undefined below it, like the app.
+    ...(themeApi ? { theme: themeApi } : {}),
     // apiVersion 20, manifest "visualBrowser": undefined without it, like the app.
     ...(visualBrowserApi ? { visualBrowser: visualBrowserApi } : {}),
     cookies: Object.freeze({

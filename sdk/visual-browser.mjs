@@ -2,7 +2,7 @@
 // applies them. Node has no window: createKino's `visualBrowser` option is the person ("async (ask) => window result"); everything
 // else -- the request's validation, the hosts, the cookie selection and caps, what is stored and what the script may see -- is here, the
 // same words and numbers as the app (contract.visualBrowser, pinned by the app's parity test).
-import { contract } from "./contract.mjs";
+import { anyFetchRefusal, contract } from "./contract.mjs";
 
 const V = () => contract.visualBrowser;
 const COOKIE_NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
@@ -25,15 +25,15 @@ export function hostMatches(host, patterns) {
   return patterns.some((p) => (p.startsWith("*.") ? h.endsWith("." + p.slice(2)) : h === p));
 }
 
-/** VisualBrowser.navigationAllowed. */
-export function navigationAllowed(url, declared) {
+/** VisualBrowser.navigationAllowed. [anyHost]: the plugin's fetchHosts "any" is approved, so an undeclared public https host passes too (the hidden pages' rule). */
+export function navigationAllowed(url, declared, anyHost = false) {
   if (typeof url !== "string" || url.length > V().maxUrlChars) return false;
   let u;
   try { u = new URL(url); } catch { return false; }
   if (u.protocol !== "https:" || (u.port !== "" && u.port !== "443")) return false;
   if (u.username || u.password) return false;
   if (isLocalAddress(u.hostname)) return false;
-  return hostMatches(u.hostname, declared);
+  return hostMatches(u.hostname, declared) || (anyHost && anyFetchRefusal(u) === null);
 }
 
 /** VisualBrowser.globMatches: `*` is any run of characters, the rest literal, against the whole address. */
@@ -133,12 +133,12 @@ export function selectLocalStorage(names, found) {
  * VisualBrowser.parse: `{ options }` or `{ error }` (the message the app throws as `bad_args`). [declared] the manifest's hosts,
  * [secretSettings] the keys of its password settings.
  */
-export function parseOptions(o, declared, secretSettings) {
+export function parseOptions(o, declared, secretSettings, anyHost = false) {
   const C = V();
   if (o === null || typeof o !== "object" || Array.isArray(o)) return bad("takes { url, title?, doneWhen?, collect?, userAgent?, timeoutMs? }");
   if (typeof o.url !== "string") return bad("url must be a string");
   if (o.url.length > C.maxUrlChars) return bad(`url is over ${C.maxUrlChars} characters`);
-  if (!navigationAllowed(o.url, declared)) return bad("url must be https on a host listed in the plugin's manifest hosts");
+  if (!navigationAllowed(o.url, declared, anyHost)) return bad("url must be https on a declared host, or on any public host when fetchHosts any is approved");
   let title = null;
   if (o.title !== undefined && o.title !== null) {
     if (typeof o.title !== "string") return bad("title must be a string");

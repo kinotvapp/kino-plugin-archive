@@ -348,14 +348,19 @@ export function applyImageThemeGoOf(v, allowData, bad) {
     outImage = { url: image.url };
   } else {
     if (!allowData) { bad("image.data is accepted only in the answer to a press, not in a node's own action"); return null; }
-    if (typeof image.mime !== "string" || !A.mimes.includes(image.mime)) { bad(`image.mime must be ${A.mimes.join(", ")}`); return null; }
     if (typeof image.data !== "string") { bad("image.data must be base64 text"); return null; }
+    // A `data:image/<type>;base64,` prefix carries the mime; an explicit mime must agree with it.
+    const prefixed = /^data:([a-z]+\/[a-z0-9.+-]+);base64,/.exec(image.data);
+    const text = prefixed ? image.data.slice(prefixed[0].length) : image.data;
+    if (prefixed && Object.hasOwn(image, "mime") && image.mime !== prefixed[1]) { bad("image.mime does not match the data: prefix"); return null; }
+    const mime = prefixed ? prefixed[1] : image.mime;
+    if (typeof mime !== "string" || !A.mimes.includes(mime)) { bad(`image.mime must be ${A.mimes.join(", ")}`); return null; }
     // Rejected before decoding what could not fit: base64 is 4 characters per 3 bytes.
-    if (image.data.length > Math.floor((A.maxDataBytes + 2) / 3) * 4) { bad(`image.data is over ${A.maxDataBytes} bytes`); return null; }
-    const size = base64Size(image.data);
+    if (text.length > Math.floor((A.maxDataBytes + 2) / 3) * 4) { bad(`image.data is over ${A.maxDataBytes} bytes`); return null; }
+    const size = base64Size(text);
     if (size === null || size === 0) { bad("image.data is not base64"); return null; }
     if (size > A.maxDataBytes) { bad(`image.data is over ${A.maxDataBytes} bytes`); return null; }
-    outImage = { data: image.data, mime: image.mime };
+    outImage = { data: text, mime };
   }
   let fit = A.defaultFit;
   if (v.fit !== undefined && v.fit !== null) {
@@ -372,10 +377,12 @@ export function applyImageThemeGoOf(v, allowData, bad) {
     const roles = Object.keys(contract.manifest.appThemes.tokens).filter((t) => t.startsWith("colors.")).map((t) => t.slice(7));
     const colors = {};
     const pattern = new RegExp(A.colorPattern);
+    if (Object.hasOwn(v.colors, "primary") && Object.hasOwn(v.colors, "accent")) { bad("colors: primary is accent: give one"); return null; }
     for (const key of Object.keys(v.colors)) {
-      if (!roles.includes(key)) { bad(`colors.${key.slice(0, 40)} is not a colour role`); return null; }
+      const role = key === "primary" ? "accent" : key; // `primary` is the common name for the accent colour
+      if (!roles.includes(role)) { bad(`colors.${key.slice(0, 40)} is not a colour role`); return null; }
       if (typeof v.colors[key] !== "string" || !pattern.test(v.colors[key])) { bad(`colors.${key} must look like #RRGGBB`); return null; }
-      colors[key] = v.colors[key];
+      colors[role] = v.colors[key];
     }
     if (Object.keys(colors).length > 0) out.colors = colors;
   }
@@ -2578,6 +2585,23 @@ export function lyricsAnswer(value, drop = () => {}) {
     return null;
   }
   const whole = (v) => typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= 1e15;
+  /** The line's words when `words` is an array that is all valid and spells [text]; else undefined (one drop message when it was an array). */
+  const wordsOf = (e, text, i) => {
+    if (!Array.isArray(e.words)) return undefined;
+    const bad = (why) => { drop(`lyrics: line ${i}: the words were dropped (${why})`); return undefined; };
+    if (e.words.length < 1 || e.words.length > c.maxWordsPerLine) return bad(`expected 1 to ${c.maxWordsPerLine} words`);
+    const out = [];
+    let prev = 0;
+    for (const [j, w] of e.words.entries()) {
+      if (w === null || typeof w !== "object" || Array.isArray(w)) return bad(`word ${j} is not an object`);
+      if (!whole(w.ms) || w.ms < prev) return bad(`word ${j}: ms must be a whole number, not below the previous word's`);
+      const t = lyricsClean(typeof w.text === "string" ? w.text : "").replace(/\n/g, " ");
+      if (!t.trim()) return bad(`word ${j}: the text is empty`);
+      out.push({ ms: w.ms, endMs: whole(w.endMs) && w.endMs > w.ms ? w.endMs : null, text: t });
+      prev = w.ms;
+    }
+    return out.map((x) => x.text).join("").trim() === text ? out : bad("they do not spell the line");
+  };
   const lines = [];
   if (Array.isArray(value.synced)) {
     let last = -1;
@@ -2588,7 +2612,11 @@ export function lyricsAnswer(value, drop = () => {}) {
       const text = lyricsClean(typeof e.text === "string" ? e.text : "").replace(/\n/g, " ").trim().slice(0, c.maxLineChars).trim();
       if (!text) { drop(`lyrics: line ${i}: the text is empty`); continue; }
       if (e.ms < last) { drop(`lyrics: line ${i} is out of order`); continue; }
-      lines.push({ ms: e.ms, text });
+      const line = { ms: e.ms, text };
+      if (whole(e.endMs) && e.endMs > e.ms) line.endMs = e.endMs;
+      const words = wordsOf(e, text, i);
+      if (words) line.words = words;
+      lines.push(line);
       last = e.ms;
     }
   }
@@ -2807,7 +2835,7 @@ function stream(value, { manifest, servers, allowDrm, liveChannel = false, inlin
     if (allowed && hls) portable = { url: u, mime: "application/x-mpegURL" };
     else drop("resolve: portable dropped (it needs an HLS url that passes the same host rules as url)");
   }
-  const { signing: _signing, signContext: _signContext, alternateHosts: _alternateHosts, alternatives: _alternatives, label: _label, portable: _portable, ...rest } = value;
+  const { signing: _signing, signContext: _signContext, alternateHosts: _alternateHosts, alternatives: _alternatives, label: _label, portable: _portable, startAtMs: _startAtMs, ...rest } = value;
   if (labels) {
     const label = labelOf(value, "resolve: label", drop);
     if (label) rest.label = label;
@@ -2824,6 +2852,8 @@ function stream(value, { manifest, servers, allowDrm, liveChannel = false, inlin
     }
   }
   if (skip) out.skip = skip; else delete out.skip;
+  // apiVersion 37 (PluginOutput.START_AT_MS_FIELD): a live channel's start position in ms; read outside `rest` so a bad value never slips through.
+  if (liveChannel && Number.isInteger(value.startAtMs) && value.startAtMs > 0 && value.startAtMs <= o().startAtMs.max) out.startAtMs = value.startAtMs;
   const media = mediaOf(value.media);
   if (media) out.media = media; else delete out.media;
   if (portable) out.portable = portable;
