@@ -28,8 +28,8 @@ test("contract: applyImageTheme is the twenty-first shape, apiVersion 33, with t
   assert.deepEqual(A.fits, ["cover", "contain"]);
   assert.equal(A.maxDim, 0.9);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);
-  assert.equal(contract.maxApiVersion, 35);
-  assert.equal(contract.apiVersion, 35);
+  assert.equal(contract.maxApiVersion, 36);
+  assert.equal(contract.apiVersion, 36);
   assert.equal(contract.apiVersionFromApp["33"], "0.9.93");
 });
 

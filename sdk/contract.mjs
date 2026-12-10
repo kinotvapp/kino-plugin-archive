@@ -2674,7 +2674,7 @@ function subtitleTracks(value, { manifest, servers }, drop) {
     if (out.some((t) => t.url === s.url)) continue;
     const text = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
     const track = { lang: text(s.lang, 20) || "und", url: s.url };
-    if (s.format === "vtt" || s.format === "srt") track.format = s.format;
+    if (["vtt", "srt", "ass", "ssa"].includes(s.format)) track.format = s.format;
     const label = text(s.label, o().maxSubtitleLabelChars);
     if (label) track.label = label;
     if (s.translated === true) track.translated = true;

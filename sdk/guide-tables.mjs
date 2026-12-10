@@ -52,6 +52,7 @@ const WIDGET_TEXT = {
   navigationBar: "a Scaffold's bottom bar of 2 to 5 `items` (`value`, `onChanged`)",
   pageView: "pages swiped across with Kino's dots (`initialPage`, `onPageChanged`, `autoPlayMs`); `viewportFraction` < 1 is a carousel",
   pages: "full-screen pages under Kino's progress bar, swiped or moved with Left and Right; the place is in `state.inputs`; no autoplay",
+  video: "an embedded player for your own live channel or title (`source`: `{ channel }` or `{ ref }`, `aspect`), one per screen (apiVersion 36)",
   steps: "a setup flow in Kino's look: `items` done, current (open, its `children`) or pending; `onStepTap` lets a done step be pressed",
 };
 /** Properties a widget takes besides the ones contract.json lists in layoutProps (the d.ts has the rest). */

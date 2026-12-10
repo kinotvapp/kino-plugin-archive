@@ -1066,14 +1066,7 @@ class Reader {
           if (present(o, "url")) this.log("screen: image url is not http or https on a public host, its fallback drawn");
           url = "";
         }
-        let aspect = null;
-        if (present(o, "aspect")) {
-          const free = typeof o.aspect === "string" ? /^(\d{1,5}(?:\.\d{1,3})?):(\d{1,5}(?:\.\d{1,3})?)$/.exec(o.aspect) : null;
-          const r = free ? Number(free[1]) / Number(free[2]) : NaN;
-          if (ASPECTS.includes(o.aspect)) aspect = o.aspect;
-          else if (Number.isFinite(r) && r >= 0.2 && r <= 5) aspect = o.aspect;
-          else this.log(`screen: image aspect ${fmt(o.aspect)} is not 16:9, 2:3, 1:1, banner or w:h between 0.2 and 5, dropped`);
-        }
+        const aspect = this.aspectOf(o, type);
         const alt = t("alt");
         const headers = imageHeaders(o, url, (m) => this.log(m));
         return (k) => {
@@ -1084,6 +1077,24 @@ class Reader {
           }
           return { url, aspect, alt, fallback, headers };
         };
+      }
+      case "video": {
+        const V = S.video;
+        if (this.apiVersion < V.apiVersion) return fail(`needs apiVersion ${V.apiVersion}`);
+        if (typeof o.key !== "string" || !ID.test(o.key)) return fail("needs a key");
+        if (this.answerBody > 0 || (this.inPopupBody ?? 0) > 0) return fail("is not drawn in a pop-up");
+        if ((this.videos ?? 0) >= V.maxPerScreen) { this.log(`screen: more than ${V.maxPerScreen} video, dropped`); return null; }
+        const src = opt(o, "source");
+        let source = null;
+        if (!absent(src)) {
+          const keys = isObj(src) ? Object.keys(src) : [];
+          const [kind, max] = keys[0] === "channel" ? ["channel", V.channelMax] : ["ref", V.refMax];
+          const v = keys.length === 1 && keys[0] === kind ? src[kind] : null;
+          if (typeof v !== "string" || v === "" || v.length > max) return fail("source must be exactly one of {channel} or {ref}, a non-empty string");
+          source = { [kind]: v };
+        }
+        const aspect = this.aspectOf(o, type);
+        return (k) => { if (k) this.videos = (this.videos ?? 0) + 1; return { source, aspect }; };
       }
       case "icon": {
         const name = opt(o, "name");
@@ -1654,6 +1665,16 @@ class Reader {
       }
       default: return fail("is not read by this Kino");
     }
+  }
+
+  /** An image's or video's `aspect` (PluginScreenOutput.aspectOf): a named one or a free `w:h` between 0.2 and 5, as written; else null, logged. */
+  aspectOf(o, type) {
+    if (!present(o, "aspect")) return null;
+    const free = typeof o.aspect === "string" ? /^(\d{1,5}(?:\.\d{1,3})?):(\d{1,5}(?:\.\d{1,3})?)$/.exec(o.aspect) : null;
+    const r = free ? Number(free[1]) / Number(free[2]) : NaN;
+    if (ASPECTS.includes(o.aspect) || (Number.isFinite(r) && r >= 0.2 && r <= 5)) return o.aspect;
+    this.log(`screen: ${type} aspect ${fmt(o.aspect)} is not 16:9, 2:3, 1:1, banner or w:h between 0.2 and 5, dropped`);
+    return null;
   }
 
   /** [read] with the counter [name] (inRepeat, inPopupBody, inSlot) raised. */

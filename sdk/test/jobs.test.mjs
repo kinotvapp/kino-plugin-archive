@@ -74,9 +74,29 @@ test("tmdbInJob: each call is one of the run's requests", async () => {
 
 test("jobCaps: 60 s and 20 requests with ai at apiVersion 17, else 20 s and 10", () => {
   const base = { apiVersion: 17, capabilities: ["screen", "schedule"] };
-  assert.deepEqual(jobCaps(base), { maxFetches: 10, timeoutMs: 20000 });
-  assert.deepEqual(jobCaps({ ...base, capabilities: ["screen", "schedule", "ai"] }), { maxFetches: 20, timeoutMs: 60000 });
-  assert.deepEqual(jobCaps({ ...base, apiVersion: 16, capabilities: ["screen", "schedule", "ai"] }), { maxFetches: 10, timeoutMs: 20000 });
+  assert.deepEqual(jobCaps(base), { maxFetches: 10, timeoutMs: 20000, maxBytes: 2097152, maxStorage: 262144 });
+  assert.deepEqual(jobCaps({ ...base, capabilities: ["screen", "schedule", "ai"] }), { maxFetches: 20, timeoutMs: 60000, maxBytes: 2097152, maxStorage: 262144 });
+  assert.deepEqual(jobCaps({ ...base, apiVersion: 16, capabilities: ["screen", "schedule", "ai"] }), { maxFetches: 10, timeoutMs: 20000, maxBytes: 2097152, maxStorage: 262144 });
+});
+
+test("jobCaps: catalogLarge beside catalog gets 60 s / 20 / 8 MiB / 4 MiB, shared cases (job-cases.json)", () => {
+  for (const c of CASES.catalogLargeCaps) {
+    const m = validateManifest(JSON.stringify({ ...CASES.base, ...c.set }));
+    assert.ok(m.ok, `${c.name}: ${m.message}`);
+    assert.deepEqual(jobCaps(m.manifest), { maxFetches: c.maxFetches, timeoutMs: c.timeoutMs, maxBytes: c.maxBytes, maxStorage: c.maxStorage }, c.name);
+  }
+  // With ai too: the larger of each.
+  const both = validateManifest(JSON.stringify({ ...CASES.base, apiVersion: 17, capabilities: ["screen", "schedule", "catalog", "ai"], catalogLarge: true }));
+  assert.equal(jobCaps(both.manifest).maxFetches, 20);
+  assert.equal(jobCaps(both.manifest).maxBytes, 8388608);
+});
+
+test("kino.catalog passes jobKino (Kino 0.9.95: availableApis), and the message names the run's own cap", async () => {
+  assert.ok(J.availableApis.includes("kino.catalog") && !J.forbiddenApis.includes("kino.catalog"));
+  const budget = jobBudget({ maxStorage: 4 * 1024 * 1024 });
+  const k = jobKino({ catalog: { count: async () => 3 }, storage: { set: async () => {} } }, budget);
+  assert.equal(await k.catalog.count(), 3);
+  assert.throws(() => k.storage.set("k", "x".repeat(4 * 1024 * 1024)), /4096 KB/);
 });
 
 test("kino.jobOn: a screen reads Kino's row, a job is refused", async () => {

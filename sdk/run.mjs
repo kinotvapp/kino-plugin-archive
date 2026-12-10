@@ -1594,7 +1594,7 @@ async function jobCommand(targetArg, rest, opts) {
     shared: sharedDevices.of(kitDevice(opts)),
   });
   const caps = jobCaps(manifest);
-  const budget = jobBudget({ maxFetches: caps.maxFetches });
+  const budget = jobBudget({ maxFetches: caps.maxFetches, maxBytes: caps.maxBytes, maxStorage: caps.maxStorage });
   const wrapped = jobKino(kino, budget, (line) => stderr(`· ${line}`));
   globalThis.kino = wrapped;
   const plugin = (await loadPlugin(resolve(dir, manifest.entry), wrapped)).plugin;

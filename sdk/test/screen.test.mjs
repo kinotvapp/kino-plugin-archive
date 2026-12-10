@@ -1005,3 +1005,32 @@ test("table and twelve columns: cells' children counted and resolved per device,
   assert.deepEqual([row.children[0].style.span, row.children[0].style.offset], [4, 8]);
   assert.deepEqual([phone.children[1].children[0].style.span, phone.children[1].children[0].style.offset], [12, null]);
 });
+
+// ---------- video (apiVersion 36) ----------
+
+const video = (extra = {}) => ({ type: "video", key: "tv", ...extra });
+const readVideos = (children, apiVersion = 36) => checkScreenTree({ type: "col", children }, "es", undefined, { apiVersion });
+
+test("video: a channel source is kept", () => {
+  const r = readVideos([video({ source: { channel: "hosanna" } })]);
+  assert.deepEqual(r.tree.children.map((c) => [c.type, c.key, c.source]), [["video", "tv", { channel: "hosanna" }]]);
+  assert.deepEqual(r.dropped, []);
+});
+
+test("video: both sources drop the node, logged", () => {
+  const r = readVideos([video({ source: { channel: "a", ref: "b" } })]);
+  assert.equal(r.tree.children.length, 0);
+  assert.ok(r.dropped.some((l) => l.includes("video")));
+});
+
+test("video: the second one is dropped, logged", () => {
+  const r = readVideos([video(), video({ key: "tv2" })]);
+  assert.equal(r.tree.children.length, 1);
+  assert.deepEqual(r.dropped, ["screen: more than 1 video, dropped"]);
+});
+
+test("video: below apiVersion 36 it is dropped, logged", () => {
+  const r = readVideos([video()], 35);
+  assert.equal(r.tree.children.length, 0);
+  assert.deepEqual(r.dropped, ["screen: video needs apiVersion 36, dropped"]);
+});

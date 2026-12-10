@@ -59,6 +59,11 @@
     { "name": "perProfile with enabledBy", "set": { "apiVersion": 17, "settings": [{ "key": "auto", "type": "toggle", "label": "Automático" }], "jobs": [{ "id": "a", "label": { "es": "A" }, "everyMin": 15, "everyOptions": [15], "perProfile": true, "enabledBy": "auto" }] }, "ok": false, "field": "jobs", "message": "perProfileEnabledBy" },
     { "name": "perProfile not a boolean", "set": { "apiVersion": 17, "jobs": [{ "id": "a", "label": { "es": "A" }, "everyMin": 15, "everyOptions": [15], "perProfile": "yes" }] }, "ok": false, "field": "jobs", "message": "badPerProfile" }
   ],
+  "catalogLargeCaps": [
+    { "name": "a plain job", "set": {}, "timeoutMs": 20000, "maxFetches": 10, "maxBytes": 2097152, "maxStorage": 262144 },
+    { "name": "catalog without catalogLarge", "set": { "capabilities": ["screen", "schedule", "catalog"] }, "timeoutMs": 20000, "maxFetches": 10, "maxBytes": 2097152, "maxStorage": 262144 },
+    { "name": "catalogLarge beside catalog (Kino 0.9.95)", "set": { "capabilities": ["screen", "schedule", "catalog"], "catalogLarge": true }, "timeoutMs": 60000, "maxFetches": 20, "maxBytes": 8388608, "maxStorage": 4194304 }
+  ],
   "budgets": [
     { "name": "ten fetches are fine", "steps": [["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100], ["fetch", 100]], "crossed": null },
     { "name": "the eleventh fetch", "steps": [["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1], ["fetch", 1]], "crossed": "cap_fetches" },

@@ -19,7 +19,7 @@ test("contract: addShortcut closes the go shapes, ships in apiVersion 35 (0.9.94
   assert.equal(A.value, true);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);
   assert.equal("apiVersion" in A, false);
-  assert.equal(contract.maxApiVersion, 35);
+  assert.equal(contract.maxApiVersion, 36);
   assert.equal(contract.additiveFromApp["go.addShortcut"], "0.9.94");
 });
 

@@ -22,7 +22,7 @@ test("contract: homeWidget is 35 (0.9.94), additive, needs the widget export and
   assert.equal(contract.capabilities.needsApproval.includes("homeWidget"), false);
   assert.ok(contract.manifest.enhancements.capabilities.includes("homeWidget"));
   assert.equal(contract.additiveFromApp["capability.homeWidget"], "0.9.94");
-  assert.equal(contract.maxApiVersion, 35);
+  assert.equal(contract.maxApiVersion, 36);
 });
 
 test("the manifest: homeWidget is valid at 35 and refused below it", () => {

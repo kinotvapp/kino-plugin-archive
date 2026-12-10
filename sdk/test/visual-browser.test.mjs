@@ -18,7 +18,7 @@ const manifest = (extra = {}) => ({ id: "ytm", name: "YT", version: "1.0.0", api
 test("visualBrowser: the contract's numbers", () => {
   const V = contract.visualBrowser;
   assert.equal(V.apiVersion, 20);
-  assert.equal(contract.maxApiVersion, 35);
+  assert.equal(contract.maxApiVersion, 36);
   assert.deepEqual([V.maxTimeoutMs, V.minTimeoutMs, V.maxCookies, V.maxCookieChars, V.maxHtmlChars], [600000, 5000, 64, 16384, 2000000]);
   assert.deepEqual(V.errorCodes, ["bad_args", "forbidden", "unavailable", "busy", "store_failed"]);
   assert.deepEqual(V.fromFunctions, contract.qr.fromFunctions);
@@ -152,7 +152,8 @@ test("visualBrowser: the manifest key exists from apiVersion 20 and is a boolean
   assert.equal(v({}, 31).ok, true);
   assert.equal(v({}, 32).ok, true);
   assert.equal(v({}, 35).ok, true);
-  assert.equal(v({}, 36).ok, false);
+  assert.equal(v({}, 36).ok, true);
+  assert.equal(v({}, 37).ok, false);
   assert.ok(consentLines(v({}).manifest).some((l) => l.text === contract.visualBrowser.consentLine));
   assert.ok(!consentLines(v({ visualBrowser: false }).manifest).some((l) => l.text === contract.visualBrowser.consentLine));
 });

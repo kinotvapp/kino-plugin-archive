@@ -34,7 +34,7 @@ test("go.episode drops a bad id or adult, with Kino's reasons", () => {
 
 // Task 4 (apiVersion 35): the kit's readers accept the go at any apiVersion (additive), and a job may call the doors.
 test("validate accepts go.episode and refuses a bad one", () => {
-  assert.equal(contract.maxApiVersion, 35);
+  assert.equal(contract.maxApiVersion, 36);
   assert.equal(contract.apiVersionFromApp["35"], "0.9.94");
   assert.equal(contract.additiveFromApp["go.episode"], "0.9.94");
   assert.ok(contract.manifest.screen.goShapes.includes("episode"));

@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { allowsByteSource, allowsImageRefs, queueTracksOf, anyFetchRefusal, BYTE_STREAM_INVALID, byteSourceOf, readAnswer, readRangeProblem, anyHostBudget, contract, featureApiVersion, fetchAnyHost, hostMatches, imageAnswer, imageRefOf, isUserServer, kb, schemeAllowed, syncCallCap } from "./contract.mjs";
+import { allowsByteSource, allowsImageRefs, queueTracksOf, anyFetchRefusal, BYTE_STREAM_INVALID, byteSourceOf, readAnswer, readRangeProblem, anyHostBudget, contract, featureApiVersion, fetchAnyHost, hostMatches, imageAnswer, isPublicIpv4Literal, imageRefOf, isUserServer, kb, schemeAllowed, syncCallCap } from "./contract.mjs";
 import { decodeCipherKey } from "./seal.mjs";
 import { keepsAddresses } from "./screen.mjs";
 import { filterRelevant, shortQuery, sortBySimilarity } from "./kino-rank.mjs";
@@ -1196,6 +1196,7 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
 
   const isFormBody = (b) => Boolean(b && typeof b === "object" && b.form && typeof b.form === "object");
 
+  let connectToNoted = false;
   async function fetchGated(url, opts = {}) {
     const o = opts || {};
     let method = String(o.method === undefined ? "GET" : o.method).toUpperCase();
@@ -1239,6 +1240,15 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     if (size > maxRequestChars) throw kinoError("too_large", `request too large (over ${kb(maxRequestChars)})`);
     let current;
     try { current = new URL(String(url)); } catch { throw kinoError("invalid_request", "invalid URL: " + String(url).slice(0, 200)); }
+    // Kino 0.9.95 connectTo: the app's refusals, before any network. The kit's transport (Node's fetch) can't open the socket
+    // to another address with the URL's host kept for SNI, so a valid value is accepted and ignored (printed once).
+    if (o.connectTo !== undefined && o.connectTo !== null) {
+      // The app's order: shape (prelude), https (prelude), then public address (DefaultPluginHost).
+      if (typeof o.connectTo !== "string" || !/^[0-9.]{7,15}$/.test(o.connectTo) || o.connectTo.split(".").length !== 4) throw kinoError("invalid_request", "connectTo must be a public IPv4 address");
+      if (current.protocol !== "https:") throw kinoError("invalid_request", "connectTo needs an https URL");
+      if (!isPublicIpv4Literal(o.connectTo)) throw kinoError("invalid_request", "connectTo must be a public IPv4 address");
+      if (!connectToNoted) { connectToNoted = true; process.stderr.write("connectTo is not modelled by the kit\n"); }
+    }
     if (pluginSecrets) {
       // A typed cipher key (apiVersion 6) is for kino.crypto only: its marker anywhere in a request
       // (url, header names or values, any body) is refused before any substitution, like the app.
@@ -1483,6 +1493,35 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
   const openKeyLike = (v) => (sealedIn(v) ? pluginSecrets.substitute(v) : v);
   const redactOut = (v) => (pluginSecrets ? pluginSecrets.redact(v) : v);
 
+  // Kino 0.9.95 "sha256-ctr", as PluginCrypto.kt: keystream block i = SHA-256(key || iv || counter(start + i)); encrypt and decrypt are one XOR.
+  function sha256Ctr(decrypt, typedEnc, p) {
+    if (p.aad != null) throw kinoError("crypto_error", "sha256-ctr does not accept aad");
+    const key = buf(openKeyLike(p.key), typedEnc || p.keyEncoding || "utf8", "key");
+    // An omitted or null iv is empty (the app's prelude drops null fields).
+    const iv = p.iv == null ? Buffer.alloc(0) : buf(p.iv, p.ivEncoding || "utf8", "iv");
+    const data = buf(p.data, p.inputEncoding || (decrypt ? "base64" : "utf8"), "data");
+    if (key.length < 1 || key.length > 64) throw kinoError("crypto_error", `the sha256-ctr key must be 1 to 64 bytes, it is ${key.length}`);
+    if (iv.length > 64) throw kinoError("crypto_error", `the sha256-ctr iv must be at most 64 bytes, it is ${iv.length}`);
+    // An absent or null counter means the defaults; anything else must be an object, as in the app.
+    if (p.counter != null && (typeof p.counter !== "object" || Array.isArray(p.counter))) throw kinoError("crypto_error", INVALID_CRYPTO);
+    const c = p.counter ?? {};
+    const width = c.bytes === undefined ? 4 : c.bytes, endian = c.endian === undefined ? "big" : c.endian;
+    if (width !== 4 && width !== 8) throw kinoError("crypto_error", INVALID_CRYPTO);
+    if (endian !== "big" && endian !== "little") throw kinoError("crypto_error", INVALID_CRYPTO);
+    const start = c.start === undefined ? 0 : c.start;
+    if (!Number.isSafeInteger(start) || start < 0 || (width === 4 && start > 0xFFFFFFFF)) throw kinoError("crypto_error", INVALID_CRYPTO);
+    const blocks = Math.ceil(data.length / 32);
+    // With start <= 2^53-1 an 8-byte counter cannot overflow, so only the 4-byte width is checked.
+    if (width === 4 && blocks > 0 && start + blocks - 1 > 0xFFFFFFFF) throw kinoError("crypto_error", "sha256-ctr counter overflows its width");
+    const res = Buffer.alloc(data.length), ctr = Buffer.alloc(width);
+    for (let b = 0; b < blocks; b++) {
+      const v = BigInt(start) + BigInt(b);
+      width === 4 ? (endian === "big" ? ctr.writeUInt32BE(Number(v)) : ctr.writeUInt32LE(Number(v))) : (endian === "big" ? ctr.writeBigUInt64BE(v) : ctr.writeBigUInt64LE(v));
+      const ks = createHash("sha256").update(key).update(iv).update(ctr).digest();
+      for (let i = b * 32, j = 0; i < data.length && j < 32; i++, j++) res[i] = data[i] ^ ks[j];
+    }
+    return redactOut(out(res, p.outputEncoding || (decrypt ? "utf8" : "base64")));
+  }
   function cipher(decrypt, alg, p = {}) {
     let typedEnc = null;
     if (pluginSecrets) {
@@ -1498,6 +1537,7 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
       if (sealedIn(p.key) && typedEnc === null && !String(alg).startsWith("aes-")) throw kinoError("crypto_error", SEALED_CRYPTO_REFUSED);
     }
     if (!k.ciphers.includes(alg)) throw kinoError("crypto_error", "unknown cipher: " + String(alg).slice(0, 20));
+    if (alg === "sha256-ctr") return sha256Ctr(decrypt, typedEnc, p);
     const key = buf(openKeyLike(p.key), typedEnc || p.keyEncoding || "utf8", "key");
     const data = buf(p.data, p.inputEncoding || (decrypt ? "base64" : "utf8"), "data");
     const bits = alg.startsWith("des") ? 192 : Number(alg.split("-")[1]);
@@ -1587,6 +1627,16 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     }
     return redactOut(out(raw, p.outputEncoding || "utf8"));
   }
+  // Kino 0.9.95: data XORed with the key repeated over its length.
+  function xor(data, key, p = {}) {
+    refuseSealedAny(data, key);
+    const keyB = buf(key, p.keyEncoding || "utf8", "key"), dataB = buf(data, p.inputEncoding || "utf8", "data");
+    if (keyB.length === 0) throw kinoError("crypto_error", "xor needs a non-empty key");
+    if (dataB.length === 0) throw kinoError("crypto_error", "xor needs non-empty data");
+    const res = Buffer.alloc(dataB.length);
+    for (let i = 0; i < res.length; i++) res[i] = dataB[i] ^ keyB[i % keyB.length];
+    return redactOut(out(res, p.outputEncoding || "base64"));
+  }
   function convert(data, from, to) {
     refuseSealedAny(data, from, to);
     if (!k.encodings.includes(from)) throw kinoError("crypto_error", "unknown encoding: " + String(from ?? "").slice(0, 20));
@@ -1639,7 +1689,7 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
       return redactOut(out(randomBytes(n), enc));
     },
     uuid: () => redactOut(randomUUID()),
-    ...(contract.apiVersion >= BYTES.apiVersion ? { aesIge, modPow, gunzip, convert, aesIgeVerify } : {}),
+    ...(contract.apiVersion >= BYTES.apiVersion ? { aesIge, modPow, gunzip, convert, aesIgeVerify, xor } : {}),
     // apiVersion 6's key pairs: the kit reports apiVersion contract.apiVersion, so they are here whenever the app's are.
     ...(contract.apiVersion >= KP.apiVersion ? keyPairApi({ pluginSecrets, buf }) : {}),
   });
@@ -2646,6 +2696,7 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     // a screen's pictures may be http on a public host, as a poster; the kit checks them that way (screen.mjs screenPicture).
     screen: Object.freeze({ widgets: Object.freeze([...contract.manifest.screen.widgets]), names: Object.freeze([...contract.manifest.screen.aliases.names]), version: 1, [contract.manifest.screen.httpImages.flag]: true }),
     fetch: fetchGated,
+    fetchConnectTo: true,
     html: Object.freeze({
       select() {
         throw new Error("kino.html.select only exists inside Kino (it uses Jsoup): test it by installing the plugin in the app");

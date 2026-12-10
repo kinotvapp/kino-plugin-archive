@@ -36,7 +36,7 @@ export const ANCHORS = {
   radioGroup: "radio-group", slider: "slider", chips: "chips", tabs: "tab-bar", emptyState: "empty-state", errorState: "error-state",
   titleCard: "title-card", titleRail: "title-rail", titleGrid: "title-grid", heroCard: "hero-card", popup: "popup", form: "form",
   settings: "settings", banner: "banner", accordion: "accordion", skeleton: "skeleton", qr: "qr", stepper: "number-stepper",
-  table: "table", tr: "table-row", td: "table-cell", steps: "steps", pages: "pages",
+  table: "table", tr: "table-row", td: "table-cell", steps: "steps", pages: "pages", video: "video",
   fab: "floating-action-button", listTile: "list-tile", avatar: "circle-avatar", pageView: "page-view",
   scaffold: "scaffold", appBar: "app-bar", navigationBar: "navigation-bar",
 };
@@ -328,6 +328,10 @@ export const PROPS = {
     ["onPageChanged", ACTION, "none", "its event's `value` is the settled page's index"],
     ["progress", "`segments` \| `bar` \| `none`", "`segments`", `Kino's bar over the pages: one segment a page (up to ${S.pagesNode.maxChildren} pages), one thin bar or none (up to ${S.pagesNode.longMaxChildren} pages: a chapter, not a story)`],
     ["reverse", "boolean", "`false`", "right to left, page 0 at the right: a swipe to the left turns to the next page, and on a TV so does Left (manga)"],
+  ],
+  video: [
+    ["source", "`{ channel }` \\| `{ ref }`", "none (idle)", `\`channel\`: one of your own live channels' code (1 to ${S.video.channelMax} characters); \`ref\`: one of your own titles or episodes (1 to ${S.video.refMax}); both, or any other shape, drops the node`],
+    ["aspect", "`16:9` \\| `2:3` \\| `1:1` \\| `banner` \\| `w:h`", "`16:9`", "the player's shape, as the `Image`'s"],
   ],
   scaffold: [
     ["appBar", "an `AppBar`", "none", "pinned at the top of your area, under Kino's own title bar (never replacing or covering it)"],
