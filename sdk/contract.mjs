@@ -1160,7 +1160,9 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
         elements.push({ id: e.id, kind: e.kind, mode: e.mode });
       }
       if (new Set(elements.map((e) => e.id)).size !== elements.length) return bad("slot", P.duplicateIdMessage);
-      slot = { elements, hasFixed: elements.some((e) => e.mode === "fixed") };
+      // apiVersion 38: where it is drawn; absent, empty or only unknown values mean the TV, duplicates collapse.
+      const known = o.apiVersion >= P.surfaces.apiVersion && Array.isArray(o.slot.surfaces) ? [...new Set(o.slot.surfaces.filter((v) => P.surfaces.values.includes(v)))] : [];
+      slot = { elements, hasFixed: elements.some((e) => e.mode === "fixed"), surfaces: known.length ? known : [...P.surfaces.default] };
     }
   }
   // apiVersion 20: the screen routes other plugins' cards may open (PluginManifest.kt openFromRoutes). They are this plugin's own

@@ -645,7 +645,7 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
     // apiVersion 23: what the slot is and is not, so the author does not count on more.
     const P = contract.playerSlot;
     const fixed = m.slot.elements.filter((e) => e.mode === "fixed").map((e) => e.id);
-    notes.push(`playerSlot: up to ${P.maxElements} elements over the video on a TV (never on a phone), shared with every other plugin (fixed first); ${P.exports.slot}(context) is called when the player opens (retried ${P.firstFrameRetries} times, ${P.firstFrameRetryMs / 1000} s apart, if it fails before the first answer) and again after each answer's refreshMs (${P.refreshMsFloor} to ${P.refreshMsCeiling} ms; no refreshMs, no refresh), never counting toward "No responde"; a press calls ${P.exports.action}({ id, context }) and does. A title Kino cannot share (18+, owned by no plugin) gets a bare context (live, foreign, device, lang, features: no kind, ref or title): read context.live. ${fixed.length ? `"${fixed.join('", "')}" ${fixed.length > 1 ? "are" : "is"} fixed: the person approves it with a red line, an update that adds one asks again, and they can switch the plugin off in Ajustes. ` : ""}On a live channel the elements marked overlay show only with the channel card and are reached with the Menu key, a press can only pause there, and only with the approved playerControl (a slot-only plugin cannot declare it); ${P.liveDropped.join(", ")} are dropped. Try it: node sdk/run.mjs <this folder> ${P.exports.slot} <ref> and node sdk/run.mjs <this folder> ${P.exports.action} <ref> <button id>`);
+    notes.push(`playerSlot: up to ${P.maxElements} elements over the video on the surfaces you list in slot.surfaces (${P.surfaces.values.join(", ")}; none = the TV only; surfaces needs apiVersion ${P.surfaces.apiVersion}), shared with every other plugin (fixed first); ${P.exports.slot}(context) is called when the player opens (retried ${P.firstFrameRetries} times, ${P.firstFrameRetryMs / 1000} s apart, if it fails before the first answer) and again after each answer's refreshMs (${P.refreshMsFloor} to ${P.refreshMsCeiling} ms; no refreshMs, no refresh), never counting toward "No responde"; a press calls ${P.exports.action}({ id, context }) and does. A title Kino cannot share (18+, owned by no plugin) gets a bare context (live, foreign, device, lang, features: no kind, ref or title): read context.live. ${fixed.length ? `"${fixed.join('", "')}" ${fixed.length > 1 ? "are" : "is"} fixed: the person approves it with a red line, an update that adds one asks again, and they can switch the plugin off in Ajustes. ` : ""}On a live channel the elements marked overlay show only with the channel card and are reached with the Menu key, a press can only pause there, and only with the approved playerControl (a slot-only plugin cannot declare it); ${P.liveDropped.join(", ")} are dropped. Try it: node sdk/run.mjs <this folder> ${P.exports.slot} <ref> and node sdk/run.mjs <this folder> ${P.exports.action} <ref> <button id>`);
     if (m.apiVersion < P.apiVersion) notes.push(`playerSlot needs apiVersion ${P.apiVersion}`);
   }
   if ((m.capabilities || []).includes(contract.kinoRoom.capability)) {
@@ -714,6 +714,18 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   const slotApi = contract.playerSlot.apiVersion;
   if (m.apiVersion < slotApi && declared.slot !== undefined) {
     notes.push(`"slot" needs apiVersion ${slotApi} (Kino ${contract.apiVersionFromApp[String(slotApi)]}): at apiVersion ${m.apiVersion} Kino ignores it. To offer it to newer Kinos without cutting older ones off, put it in "enhancements": { "${slotApi}": { "capabilities": ["playerSlot"], "slot": { … } } }`);
+  }
+  // apiVersion 38 slot.surfaces: Kino ignores a bad one silently (the TV only), so the build says it.
+  {
+    const SP = contract.playerSlot.surfaces;
+    const own = declared.slot?.surfaces;
+    const viaEnh = declared.enhancements?.[String(SP.apiVersion)]?.slot?.surfaces;
+    const raw = viaEnh !== undefined ? viaEnh : own;
+    if (raw !== undefined) {
+      if (!Array.isArray(raw)) warnings.push(`slot.surfaces must be an array of ${SP.values.join(", ")}: Kino ignores it and draws the slot on the TV only`);
+      else for (const v of raw) if (!SP.values.includes(v)) warnings.push(`slot.surfaces "${v}" is not one of ${SP.values.join(", ")}: Kino ignores it`);
+      if (viaEnh === undefined && m.apiVersion < SP.apiVersion) warnings.push(`slot.surfaces is ignored below apiVersion ${SP.apiVersion}: the slot is drawn on the TV only. Put it in "enhancements": { "${SP.apiVersion}": { "slot": { … } } } or raise apiVersion`);
+    }
   }
   // The screen as written: the newest enhancement that carries one, else the manifest's own.
   const declaredScreen = [...m.enhancementsApplied].reverse().map((k) => declared.enhancements?.[String(k)]?.screen).find((s) => s !== undefined) ?? declared.screen;

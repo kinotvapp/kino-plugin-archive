@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { contract, requiredExports, validateManifest } from "../contract.mjs";
 import { TABLES } from "../guide-tables.mjs";
-import { parseSlotFrame, slotActionRequest, slotBareContext, slotContext } from "../slot.mjs";
+import { parseSlotFrame, playOf, slotActionRequest, slotBareContext, slotContext } from "../slot.mjs";
 import { consentLines, validate } from "../validate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +32,7 @@ const refused = (m) => { const r = check(m); assert.equal(r.ok, false, JSON.stri
 test("the clock example's manifest is valid and declares one overlay text element", { skip: NEEDS_KINO_REPO }, () => {
   const r = validateManifest(readFileSync(join(CLOCK, "kino-plugin.json"), "utf8"));
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(r.manifest.slot, { elements: [{ id: "clock", kind: "text", mode: "overlay" }], hasFixed: false });
+  assert.deepEqual(r.manifest.slot, { elements: [{ id: "clock", kind: "text", mode: "overlay" }], hasFixed: false, surfaces: ["tv", "phone", "music"] });
   assert.deepEqual(requiredExports(r.manifest.capabilities, r.manifest.settings, r.manifest).sort(), ["playerSlot", "playerSlotAction"]);
 });
 
@@ -223,10 +224,65 @@ test("the guide: the playerSlot consent row, the limits row, and the README name
   const readme = readFileSync(join(DOCS, "README.md"), "utf8");
   const field = (name) => readme.split("\n").find((r) => r.startsWith(`| \`${name}\` |`));
   assert.ok(field("capabilities").includes("`playerSlot`") && field("capabilities").includes("`apiVersion: 23`"), "the capabilities row");
-  assert.ok(field("apiVersion").includes(`\`1\` to \`${contract.maxApiVersion}\``) && contract.maxApiVersion === 37, "the apiVersion row");
+  assert.ok(field("apiVersion").includes(`\`1\` to \`${contract.maxApiVersion}\``) && contract.maxApiVersion === 38, "the apiVersion row");
   assert.ok(readme.includes("## 15. The player slot (`playerSlot`, apiVersion 23)"));
   // The README's lines are the ones the app shows.
   for (const text of [P.fixedConsentLine.es, P.fixedConsentLine.en, P.switchLabel.es, P.openPanelKey, ...P.liveDropped, ...P.bareContextFields]) assert.ok(readme.includes(text), text);
   const dts = readFileSync(join(DOCS, "kino.d.ts"), "utf8");
   for (const name of ["KinoManifestSlot", "KinoSlotElement", "KinoSlotContext", "KinoSlotItem", "KinoSlotAnswer", "KinoSlotActionEvent", "KinoSlotActionAnswer"]) assert.ok(dts.includes(`interface ${name}`) || dts.includes(`type ${name}`), name);
+});
+
+test("apiVersion 38: slot.surfaces defaults to the TV, drops unknown values and duplicates, and is ignored below 38", () => {
+  const surfaces = (over, api = 38) => check(manifest({ apiVersion: api, slot: { elements: [el("a")], ...over } })).manifest.slot.surfaces;
+  assert.deepEqual(surfaces({}), ["tv"]);
+  assert.deepEqual(surfaces({ surfaces: [] }), ["tv"]);
+  assert.deepEqual(surfaces({ surfaces: ["phone", "watch", "music", "phone", 3] }), ["phone", "music"]);
+  assert.deepEqual(surfaces({ surfaces: ["watch"] }), ["tv"]);
+  assert.deepEqual(surfaces({ surfaces: ["phone"] }, 37), ["tv"]);
+  assert.equal(P.surfaces.apiVersion, 38);
+});
+
+test("apiVersion 38: the slot context carries the surface", () => {
+  assert.equal(slotContext("r").surface, "tv");
+  assert.equal(slotContext("r", { surface: "phone" }).surface, "phone");
+});
+
+test("apiVersion 38: play in a press answer wins over player, and a malformed one is dropped", () => {
+  const log = [];
+  const play = { ref: "t1", kind: "movie", id: "x1", title: " Una ", positionMs: 90000 };
+  assert.deepEqual(slotActionRequest({ play, player: { pause: true } }, { contributed: false }, (l) => log.push(l)), { openPanel: false, player: null, controlled: false, play: { ref: "t1", kind: "movie", id: "x1", title: "Una", positionMs: 90000 } });
+  assert.ok(log.includes(P.actionPlay.playerDroppedLog), log.join("|"));
+  // play beats openPanel too (logged); a contributed slot may not play at all.
+  const l2 = [];
+  assert.equal(slotActionRequest({ play, openPanel: true }, { contributed: false }, (l) => l2.push(l)).openPanel, false);
+  assert.ok(l2.includes(P.actionPlay.panelDroppedLog));
+  const l3 = [];
+  assert.equal(slotActionRequest({ play, openPanel: true }, { contributed: true }, (l) => l3.push(l)).play, undefined);
+  assert.ok(l3.includes(P.actionPlay.contributedLog));
+  // On a live channel the app treats every plugin as a contributor, so play is dropped there even with contributed: false.
+  assert.equal(slotActionRequest({ play }, { contributed: false, live: true })?.play, undefined);
+  // id and title are required and only movie, music and podcast play.
+  assert.deepEqual(playOf({ ref: "t1", kind: "music", id: "x", title: "T" }), { ref: "t1", kind: "music", id: "x", title: "T" });
+  for (const bad of [{ ref: "t1", kind: "series", id: "x", title: "T" }, { ref: "t1", kind: "live", id: "x", title: "T" }, { ref: "t1", kind: "movie", title: "T" }, { ref: "t1", kind: "movie", id: "x" }, { ref: "t1", kind: "movie", id: "x", title: " " }, { kind: "movie", id: "x", title: "T" }, { ref: "t1", kind: "tv", id: "x", title: "T" }, { ref: "t1", kind: "movie", id: "x", title: "T", positionMs: -1 }, { ref: "t1", kind: "movie", id: "x", title: "T", positionMs: 1.5 }, { ref: "t1", kind: "movie", id: "x", title: "T", adult: "yes" }, "x"]) {
+    const l = [];
+    assert.equal(playOf(bad, (m) => l.push(m)), null);
+    assert.deepEqual(l, [P.actionPlay.droppedLog]);
+  }
+  // A malformed play changes nothing else: the openPanel beside it still counts.
+  assert.deepEqual(slotActionRequest({ openPanel: true, play: { ref: "" } }), { openPanel: true, player: null, controlled: false });
+});
+
+test("apiVersion 38: a bad slot.surfaces is warned about at build time (Kino ignores it silently)", { skip: NEEDS_KINO_REPO }, async () => {
+  const base = JSON.parse(readFileSync(join(CLOCK, "kino-plugin.json"), "utf8"));
+  const warned = async (over) => {
+    const dir = mkdtempSync(join(tmpdir(), "slot-surfaces-"));
+    cpSync(CLOCK, dir, { recursive: true });
+    writeFileSync(join(dir, "kino-plugin.json"), JSON.stringify({ ...base, ...over }));
+    return (await validate(dir)).warnings.join("|");
+  };
+  const slot = (surfaces) => ({ elements: base.slot.elements, surfaces });
+  assert.match(await warned({ slot: slot(["phones"]) }), /"phones" is not one of tv, phone, music/);
+  assert.match(await warned({ slot: slot("phone") }), /must be an array/);
+  assert.match(await warned({ apiVersion: 23, slot: slot(["phone"]) }), /ignored below apiVersion 38/);
+  assert.doesNotMatch(await warned({ slot: slot(["tv", "phone"]) }), /slot\.surfaces/);
 });

@@ -144,6 +144,15 @@ export function slotActionRequest(answer, { live = false, contributed = true, co
   if (value === null) return null;
   if (!isObj(value)) { log("slot: the action answer is not a JSON object"); return null; }
   const openPanel = value[SLOT.openPanelKey] === true;
+  // apiVersion 38: `play` replaces the playing title with one of the same plugin; it wins over `player`.
+  let play = playOf(value[PLAY.key], log);
+  // A slot drawing on another plugin's title never plays (the panel refuses go.play from a contributed panel).
+  if (play && (contributed || live)) { log(PLAY.contributedLog); play = null; }
+  if (play) {
+    if (value.player !== undefined && value.player !== null) log(PLAY.playerDroppedLog);
+    if (openPanel) log(PLAY.panelDroppedLog);
+    return { openPanel: false, player: null, controlled: false, play };
+  }
   let player = panelPlayerOf(value.player, say);
   if (player && Object.keys(player).length === 0) player = null;
   if (player && live) {
@@ -157,20 +166,51 @@ export function slotActionRequest(answer, { live = false, contributed = true, co
   return { openPanel, player: sifted ? sifted.action : null, controlled: sifted?.controlled === true };
 }
 
+const PLAY = SLOT.actionPlay;
+const SCREEN = contract.manifest.screen;
+
+/**
+ * SlotSession.playOf (apiVersion 38): the `play` of an action answer `{ ref, kind: movie|music|podcast, id, title, adult?, positionMs? }` (the title
+ * fields of a screen's `{ play }` go, plus a start position), or null when absent or malformed (logged, nothing else changes).
+ */
+export function playOf(raw, log = () => {}) {
+  if (raw === undefined || raw === null) return null;
+  const bad = () => { log(PLAY.droppedLog); return null; };
+  if (!isObj(raw)) return bad();
+  const { ref, kind, id, title, adult, positionMs } = raw;
+  if (typeof ref !== "string" || ref === "" || ref.length > contract.output.maxRefChars) return bad();
+  if (!PLAY.kinds.includes(kind)) return bad();
+  const out = { ref, kind };
+  // Both are required: Kino builds the title from them, as a screen's go.play does.
+  if (typeof id !== "string" || !new RegExp(contract.output.itemIdPattern).test(id)) return bad();
+  out.id = id;
+  if (typeof title !== "string" || title.trim() === "" || title.trim().length > contract.output.maxTitleChars) return bad();
+  out.title = title.trim();
+  if (adult !== undefined && adult !== null) {
+    if (typeof adult !== "boolean") return bad();
+    if (adult) out.adult = true;
+  }
+  if (positionMs !== undefined && positionMs !== null) {
+    if (!Number.isInteger(positionMs) || positionMs < PLAY.positionMsMin) return bad();
+    out.positionMs = positionMs;
+  }
+  return out;
+}
+
 /** The context of a title's own plugin (the panel's, with `live: false`). */
-export const slotContext = (ref, over = {}) => ({ ...fakeContext(ref, over), live: false });
+export const slotContext = (ref, over = {}) => ({ ...fakeContext(ref, over), live: false, surface: over.surface ?? "tv" });
 
 /** The context another plugin gets for a title it does not own (the panel's foreign one, with `live: false`). */
-export const slotForeignContext = (ref, contributorId, source, over = {}) => ({ ...foreignContext(fakeContext(ref, over), contributorId, source), live: false });
+export const slotForeignContext = (ref, contributorId, source, over = {}) => ({ ...foreignContext(fakeContext(ref, over), contributorId, source), live: false, surface: over.surface ?? "tv" });
 
 /** The context on an En vivo channel the provider confirmed (the live panel's, with `live: true`). */
-export const slotLiveContext = (channel, base = {}) => ({ ...liveContext(channel, base), live: true });
+export const slotLiveContext = (channel, base = {}) => ({ ...liveContext(channel, base), live: true, surface: base.surface ?? "tv" });
 
 /**
  * The context of a playback a plugin may learn nothing of (an 18+ title or owner, content no plugin owns, a live channel not
  * confirmed): `live`, `foreign: true`, `device`, `lang`, `features`. No `kind` (not even movie or series), ref, title, ids,
  * position or channel.
  */
-export function slotBareContext({ live = false, device = "tv", lang = "es-CO" } = {}) {
-  return { live, foreign: true, device, lang, features: ["loading"] };
+export function slotBareContext({ live = false, device = "tv", lang = "es-CO", surface = "tv" } = {}) {
+  return { live, foreign: true, device, lang, features: ["loading"], surface };
 }
