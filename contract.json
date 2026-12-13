@@ -83,6 +83,14 @@
       "badMessage": "The \"bundles\" field must be a list of at most 3 plain GitHub owner/name repositories",
       "apiMessage": "The \"bundles\" field needs apiVersion 31"
     },
+    "bundleVersions": {
+      "$comment": "\"bundleVersions\": {\"owner/name\": \"1.2.3\"} (apiVersion 31): the minimum version of a bundled plugin, next to \"bundles\" (a separate field on purpose: an older Kino ignores it without refusing the manifest). Each key must be in \"bundles\" (otherwise ignored and logged); each value a MAJOR.MINOR.PATCH, compared by parts. An installed bundle below its minimum is prepared as an update and listed on the same sheet (\"Tambien actualiza <name> a la version <v>\" / \"Also updates <name> to version <v>\"); a silent update of the main plugin applies a bundle update that asks for nothing first, and asks for consent when the bundle update does. A bundle whose published version is still below the minimum does not block the main install.",
+      "apiVersion": 31,
+      "max": 3,
+      "maxRepoChars": 100,
+      "badMessage": "The \"bundleVersions\" field must map at most 3 plain GitHub owner/name repositories to a version like 1.2.3",
+      "apiMessage": "The \"bundleVersions\" field needs apiVersion 31"
+    },
     "recommends": {
       "$comment": "\"recommends\": [\"owner/name\", ...] (Kino 0.9.81, additive: no apiVersion, valid at every one, an older Kino ignores the field). The plugins this one works better with, each a plain GitHub owner/name as written (case kept; PluginAddress.bareRepoOf: at most maxRepoChars, no ://, no URL, no sub-path, no @ref), at most max of them; a repeat (case-insensitive) collapses, keeping the first. Anything else (not an array, more than max, a bad entry) makes the manifest invalid on field recommends. The plugin's screen and screenEvent receive installed, { \"<repo as written>\": true | false }, one key per entry (so {} when it declares none): whether that plugin is installed now on this device, never anything else. Kino calls screen again whenever it changes.",
       "max": 8,

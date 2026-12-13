@@ -1576,6 +1576,12 @@ GitHub owner: a consumer that needs a provider (for example `role: "resolver"`) 
 a first install or an update, for each repo not installed yet (one the person removed is offered again, never one they already have). An update that
 would have applied silently asks first, with that sheet, while a bundle is missing; a bundle that cannot be read is left out.
 
+`bundleVersions` (`apiVersion` 31, beside `bundles`) is `{ "owner/name": "1.2.3" }`: the minimum version of a bundled plugin (for example
+Kino Resolver). Each key must be in `bundles` (otherwise it is ignored) and each value a `MAJOR.MINOR.PATCH`. A bundle already installed
+below its minimum is updated on the same sheet ("Also updates <name> to version <v>"). A silent update of yours applies a bundle update
+that asks for nothing first, and asks for consent when the bundle update does. A bundle whose published version is still below the
+minimum does not block your install. It is a separate field on purpose: an older Kino ignores it instead of refusing the manifest.
+
 A consumer cannot work without its provider, and Kino never installs anything silently. Declare the provider in
 [`recommends`](#3-the-manifest) too: `screen` and `screenEvent` then get `installed`, `{ "<owner/name>": true | false }`.
 While it is `false`, draw only an install screen with a primary button whose `go` is
