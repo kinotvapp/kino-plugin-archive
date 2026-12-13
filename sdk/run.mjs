@@ -554,7 +554,28 @@ async function main() {
       const answer = await kitScreenCall.run({ press: fn === "screenEvent" && screenEventIsPress(request.event.name, trigger), tick: false }, () => callScreen(plugin, fn, request));
       saveTape();
       if (opts.raw) { process.stdout.write(JSON.stringify(answer === undefined ? null : answer, null, 2) + "\n"); return 0; }
-      return printScreenAnswer(fn, answer, request.context, manifest, writeConfig, fn === "screenEvent" ? { name: request.event.name, trigger } : null);
+      const out = {};
+      const code = printScreenAnswer(fn, answer, request.context, manifest, writeConfig, fn === "screenEvent" ? { name: request.event.name, trigger } : null, out);
+      // KINO_STREAM_SSE=<SSE text>: the stream's whole body, as the app would read it; the plugin gets the `done` event it asks for.
+      if (code === 0 && out.stream && process.env.KINO_STREAM_SSE !== undefined) {
+        let spec = out.stream, refused = null;
+        // stream.door: the provider's export gives the request (its pick), as the app's broker does; a refusal ends as done error "door".
+        if (spec.door) {
+          try {
+            if (!protocol) throw Object.assign(new Error("stream.door needs --provider <folder>"), { code: "provider_missing" });
+            const got = await protocol.caller.streamSpec(spec.door.alias, spec.door.call, spec.door.argJson === null ? undefined : JSON.parse(spec.door.argJson));
+            spec = { ...spec, pick: got.request.pick };
+          } catch (e) { refused = { key: spec.key, text: "", error: "door", status: e?.code ?? "provider_failed" }; }
+        }
+        const end = refused ?? simulateStream(spec, process.env.KINO_STREAM_SSE);
+        stderr(`· simulated stream: ${JSON.stringify(end)}`);
+        const done = fakeScreenEvent(out.stream.done, { arg: end, value: end, state: request.context.state, route: request.context.route, device: request.context.device, lang: request.context.lang, activeTheme: request.context.activeTheme, installed: request.context.installed, caps: request.context.caps });
+        const next = await kitScreenCall.run({ press: false, tick: false }, () => callScreen(plugin, "screenEvent", { context: request.context, event: done }));
+        saveTape();
+        process.stdout.write(`--- ${out.stream.done}\n`);
+        return printScreenAnswer("screenEvent", next, request.context, manifest, writeConfig, { name: out.stream.done, trigger: "tap" }) || code;
+      }
+      return code;
     }
     if (SLOT_FUNCTIONS.includes(fn)) {
       // Built before the call: a bad argument is the command's fault (exit 2), not the plugin's.
@@ -1293,7 +1314,7 @@ export function screenRequest(fn, rest, { context = null, state = null, recommen
   if (value !== undefined) {
     try { parsed = JSON.parse(value); } catch (e) { throw new Error(`the value must be JSON: ${e.message}`); }
   }
-  return { context: ctx, event: fakeScreenEvent(String(name), { arg: arg === undefined || arg === "" ? undefined : String(arg), value: parsed, state: ctx.state, route: ctx.route, device: ctx.device, lang: ctx.lang, activeTheme: ctx.activeTheme, installed: ctx.installed }) };
+  return { context: ctx, event: fakeScreenEvent(String(name), { arg: arg === undefined || arg === "" ? undefined : String(arg), value: parsed, state: ctx.state, route: ctx.route, device: ctx.device, lang: ctx.lang, activeTheme: ctx.activeTheme, installed: ctx.installed, caps: ctx.caps }) };
 }
 
 /** The plugin's export called with the app's arguments: `screen(context)` or `screenEvent(event)`, within the app's 20 s. */
@@ -1314,7 +1335,28 @@ export async function callScreen(plugin, fn, { context, event }, timeoutMs = SCR
  * code. An answer's `config` is checked against the manifest's settings and what Kino would write is said and written into the
  * kit's settings ([writeConfig]), as the app writes it into the plugin's real settings.
  */
-function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}, event = null) {
+/**
+ * The stream as the app ends it, from the SSE text the plugin's `stream` would get: each `data:` line (with or without the
+ * space) whose JSON holds a string at `pick` adds it; `[DONE]` ends; comments, blanks and non-JSON are skipped. Over
+ * streamMaxChars the text is cut and the error is too_large. Returns `{ key, text, error? }` (no network here: no status).
+ */
+export function simulateStream(stream, sse) {
+  let text = "";
+  for (const line of String(sse).split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).replace(/^ /, "");
+    if (data.trim() === "[DONE]") break;
+    let v;
+    try { v = JSON.parse(data); } catch { continue; }
+    for (const k of stream.pick) v = v !== null && typeof v === "object" ? v[k] : undefined;
+    if (typeof v !== "string") continue;
+    text += v;
+    if (text.length > SCREEN_LIMITS.streamMaxChars) return { key: stream.key, text: text.slice(0, SCREEN_LIMITS.streamMaxChars), error: "too_large" };
+  }
+  return { key: stream.key, text };
+}
+
+function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}, event = null, out = {}) {
   const lang = langOf(context);
   // As the app: a series title is kept only from a plugin that declares episodes; binds and config meet its settings.
   const opts = { allowSeries: (manifest?.capabilities ?? []).includes("episodes"), settings: manifest?.settings ?? [], apiVersion: manifest ? featureApiVersion(manifest) : undefined };
@@ -1325,6 +1367,10 @@ function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}
     // apiVersion 19: what Kino does with the two Scaffold properties that change its own Back and title bar.
     if (checked.tree.type === "scaffold" && checked.tree.onBack) stderr("· Scaffold.onBack: Kino's Back sends it to you instead of leaving (a failed or timed-out call, or a second Back meanwhile, closes the screen)");
     if (checked.tree.type === "scaffold" && checked.tree.appBar?.mergeWithKinoBar) stderr("· AppBar.mergeWithKinoBar: Kino draws one bar, your leading in Close's place and your title in your plugin's name's");
+    // The root's lifecycle: the events Kino would send as the screen lives (and nothing at all when it declares none).
+    if (checked.lifecycle) {
+      stderr(`· lifecycle: ${Object.entries(checked.lifecycle).filter(([, v]) => v).map(([k, v]) => `${k} "${v}"`).join(", ")}` + ((context?.caps ?? []).includes("lifecycle") ? "" : '; this context\'s caps has no "lifecycle": an older Kino sends none (try --context \'{"caps":["lifecycle"]}\')'));
+    }
     process.stdout.write(JSON.stringify(printScreenTree(checked.tree), null, 2) + "\n");
     return 0;
   }
@@ -1355,6 +1401,21 @@ function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}
       : context?.device === "tv" ? "only a phone shares an image" : null;
     if (why) { stderr(`· dropped: screen: answer.share: ${why}`); delete checked.answer.share; }
     else stderr(`· Kino draws "${checked.answer.share.key}" at ${SHARE.widthPx}x${SHARE.heightPx} with your plugin's name under it, then opens the system share sheet`);
+  }
+  // As the app: a stream only answers the person's own tap or submit, and only a Kino that says so in caps draws it.
+  if (checked.answer.stream) {
+    const st = checked.answer.stream;
+    if (!event || (event.trigger !== "tap" && event.trigger !== "submit")) { stderr("· dropped: screen: answer.stream: only the answer to the person's own tap or submit streams"); delete checked.answer.stream; }
+    else {
+      if (!(context?.caps ?? []).includes("stream")) stderr('· this context\'s caps has no "stream": an older Kino drops it (try --context \'{"caps":["stream"]}\')');
+      const host = (() => { try { return new URL(st.url).host; } catch { return st.url; } })();
+      const limits = `into the Text "${st.key}" at most every ${SCREEN_LIMITS.streamPublishMs} ms, up to ${SCREEN_LIMITS.streamMaxChars} characters and ${st.timeoutMs} ms, then sends "${st.done}" with { key, text, error?, status? }`;
+      if (st.door) {
+        if (!(context?.caps ?? []).includes("doorStream")) stderr('· this context\'s caps has no "doorStream": an older Kino drops stream.door (try --context \'{"caps":["stream","doorStream"]}\')');
+        stderr(`· Kino asks ${st.door.alias}.${st.door.call} for the SSE request, runs it itself (the request never reaches your plugin) and streams it ${limits}`);
+      } else stderr(`· Kino streams ${st.method} ${host} (SSE, pick ${st.pick.join(".")}) ${limits}`);
+      out.stream = st;
+    }
   }
   // As the app: Kino's own row of a job, only after the person's own tap or submit, for a job of this plugin.
   if (checked.answer.enableJob) {

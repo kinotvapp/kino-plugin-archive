@@ -867,6 +867,27 @@ logged. An older Kino drops the node: check `kino.screen.widgets.includes("pages
 ] }
 ```
 
+<a id="video"></a>
+### video
+
+An embedded player for the plugin's own live channel or title (apiVersion 36): Kino's own node, so it has no Flutter name. It needs a
+`key` of your own, else the node is dropped, logged. `source` is absent or null (idle), `{ "channel": "<code>" }` or `{ "ref": "<ref>" }`;
+both, or any other shape, drops the node, logged. One per screen: the rest are dropped, logged. Never in a pop-up, an answer's pop-up
+or the player panel (dropped, logged). Below `apiVersion` 36 the node is dropped: check `kino.screen.widgets.includes("video")`.
+
+What Kino does with it: the source is always one of the plugin's own content. On a phone held sideways the video goes full screen while it opens or plays (an idle or unavailable node stays inline); on the TV, OK on the focused video takes it full screen. Back returns it inline. Keep the same node and `key` in the landscape tree, so the picture carries on without buffering from zero. A stream that is DRM, a `clockLive` one, one that needs the person (a setup, a host or an external app to confirm) or an 18+ channel while 18+ is unlocked is not drawn inline: the node shows "full player only". While 18+ is locked, an 18+ plugin or channel shows the 18+ lock text instead. A new `source` on a re-render (a tap that sets the state) switches the picture. A full example: `docs/plugins/examples/video-screen`.
+
+<!-- ui:props:video:start -->
+| Property | Type | Default | Per size | Notes |
+| --- | --- | --- | --- | --- |
+| `source` | `{ channel }` \| `{ ref }` | none (idle) | no | `channel`: one of your own live channels' code (1 to 200 characters); `ref`: one of your own titles or episodes (1 to 512); both, or any other shape, drops the node |
+| `aspect` | `16:9` \| `2:3` \| `1:1` \| `banner` \| `w:h` | `16:9` | yes | the player's shape, as the `Image`'s |
+<!-- ui:props:video:end -->
+
+```json
+{ "type": "video", "key": "tv", "source": { "channel": "hosanna" }, "aspect": "16:9" }
+```
+
 <a id="list-tile"></a>
 ### ListTile
 
@@ -3178,12 +3199,41 @@ Cancelar); nothing changes without the person's own yes there.
   Prefer `url` for photos and wallpapers; use inline `data` only for small images your plugin generates or already holds (it
   travels in the answer, capped at 1.4 MB).
   Any other field, a second image source, a non-https `url`, an unknown mime or a colour that is no role drops the whole go.
+  From Kino 0.9.96 `colors.primary` is read as `accent`, and `data` may start with `data:image/jpeg;base64,` (or `png`, `webp`), which sets `mime`.
 - Kino fetches a `url` **only from your own approved `hosts`**: never a server the person typed in your settings, never plain
   `http`, and every redirect hop is checked the same way. The picture is at most 10,000,000 bytes and must arrive within 15 s;
   it must be a JPEG, PNG or WebP that is not animated (the server may declare any `image/*` type, a generic binary type or none: the bytes decide). For an 18+ plugin
   the go is refused **before anything is fetched** in a kids profile, or while the person's adult content is locked.
 - Only from the person's own press or submit on your screen: dropped from `open`, a timer, a change, a panel or a notice. Below
   `apiVersion` 33 it is dropped (feature-detect with `kino.pluginApiVersion >= 33`).
+
+<a id="kino-theme"></a>
+### `kino.theme.applyFromUrl` and `kino.theme.applyFromImage`
+
+From `apiVersion` 37 (Kino 0.9.96): the same offer as [`go.applyImageTheme`](#go-apply-image-theme), written as a plain call that tells
+you what the person answered. Kino shows its own confirmation sheet (name, preview, Usar or Cancelar); nothing changes without
+the person's yes there.
+
+```js
+const r = await kino.theme.applyFromUrl({ url: "https://konachan.com/image/abc.jpg",
+  colors: { primary: "#FB7299", background: "#0E0E0E" }, name: "Wallpaper de Anime", fit: "cover", dim: 0.4 });
+const r2 = await kino.theme.applyFromImage({ base64: "data:image/jpeg;base64,/9j/4AAQ...", colors: { primary: "#FB7299" },
+  name: "Mi Wallpaper", fit: "cover", dim: 0.4 });
+if (r.applied) { /* the theme is on */ } else { /* r.error says why */ }
+```
+
+- `applyFromUrl({ url, name, colors?, fit?, dim? })` and `applyFromImage({ base64, mime?, name, colors?, fit?, dim? })`: the fields are
+  those of `go.applyImageTheme`, with its limits and the same fetch rules (only your approved `hosts`, https, 10,000,000 bytes, 15 s,
+  JPEG, PNG or WebP). `colors.primary` is read as `accent` (give one of them). `base64` may start with
+  `data:image/jpeg;base64,` (or `png`, `webp`), which sets `mime`; without that prefix give `mime`. At most 1,400,000 bytes decoded.
+- The result is `{ applied: true }` or `{ applied: false, error }`, `error` one of `cancelled` (the person said no), `busy` (another
+  request is on screen), `timeout` (no answer in 120 s), `not_allowed`, `refused` (18+ plugin in a kids profile, or adult content
+  locked) and `failed` (download, decode, a host that is not yours, too large).
+- A request that is not valid (a wrong field, a non-https `url`, an unknown mime, a base64 over the cap) **throws a `TypeError`**.
+- Only from the person's own press: a `screenEvent` that follows a tap or submit, or a settings `action`. From a `panelAction`, a
+  screen's `open`, a timer, a change, a load-more or a job it resolves `{ applied: false, error: "not_allowed" }`.
+- Feature test: `typeof kino.theme?.applyFromUrl === "function"` (below `apiVersion` 37 `kino.theme` does not exist).
+- In the kit, `node sdk/run.mjs` prints what Kino would fetch or decode and answers `{ applied: true }` from a press.
 
 <a id="go-plugin"></a>
 ### `go.plugin`
@@ -3210,6 +3260,12 @@ From `apiVersion` 20: a button on your own screen that opens another plugin's sc
 
 <a id="recommends-installed"></a>
 #### Recommended plugins and `installed` (Kino 0.9.81)
+
+`bundles` (`apiVersion` 31, at most 3 `owner/name`) installs plugins together with yours, on the same consent sheet, from **any**
+GitHub owner: a consumer that needs a provider (for example `role: "resolver"`) lists it there. The sheet says "Also installs
+<name>, by <owner>, with these permissions:" when the owner is not yours, and "…, by the same author, …" when it is. On
+a first install or an update, for each repo not installed yet (one the person removed is offered again, never one they already have). An update that
+would have applied silently asks first, with that sheet, while a bundle is missing; a bundle that cannot be read is left out.
 
 Declare the plugins yours works better with in `kino-plugin.json`, at any `apiVersion` (an older Kino ignores the field):
 
@@ -3388,6 +3444,7 @@ its `go` (except `go.screen`), a load-more's never changes the route.
 | `ui` | local operations (at most 8); an `open` waits for the tree the answer asks for | dropped | kept, without `open` and `focus` | kept |
 | `share` | `{ key }`, apiVersion 17: that node as an image in the system share sheet ([Sharing an image](#share)); only the answer to the person's tap or submit | dropped | dropped | dropped |
 | `enableJob` | a job id, apiVersion 17: turns on Kino's own row of that job, only after the person's tap; no answer turns it off | dropped | dropped | dropped |
+| `stream` | { key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, `caps.includes("stream")`): Kino reads the request's SSE into the Text with that key, live, and ends with the event `done`; only after the person's tap or submit, one at a time. Instead of `request`/`format`/`pick` it may carry `door: { alias, call, arg? }` (`caps.includes("doorStream")`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as `done` with `error: "door"` and `status` the code | dropped | kept | not used |
 <!-- ui:answer:end -->
 
 <a id="share"></a>
@@ -3427,7 +3484,7 @@ screenEvent(event) {
 The root of a tree (or the manifest's `screen.every`) may carry `{ ms, event }` or a list of them: Kino sends that event
 every `ms` while the screen is open, shown and Kino in front. A tick is nobody's press: its answer keeps only `state`,
 `toast`, `close` and `config`; 3 failures in a row switch that timer off; ticks never count toward "No responde" and never
-run while one of the person's events waits.
+run while one of the person's events waits. A timer may add `steady: true` (Kino 0.9.97, `caps` has `"steadyTimers"`): after a slow tick it rests a quarter of the tick (never less than `ms`) instead of twice the tick.
 
 ```json
 { "type": "Column", "every": { "ms": 30000, "event": "refresh" }, "children": [{ "type": "Text", "text": "Se actualiza cada 30 s", "textEn": "Refreshes every 30 s" }] }
@@ -3683,7 +3740,7 @@ Style properties (Task 17), every one per size, each a token or a colour role, n
 | --- | --- | --- |
 | `alignSelf` | a child of a `Row`, `Column`, `Card`, `Form` or scroll | `start`, `center`, `end`, `stretch` across its parent, over the parent's `crossAxisAlignment`; in a row `stretch` draws as `start` (Kino measures no intrinsic heights); elsewhere, a wrapping row's cell too, ignored, logged |
 | `textAlign` | `Text`, a button's label, `Chips`, `TextField`, `ListTile` | `start`, `center`, `end`, `justify`; on a `Text` it wins over the older paragraph reading of `crossAxisAlignment`. The TV draws its own field and action entries, sized to their text: there it shows on a `Text` |
-| `border` | a box: `Column`, `Row`, `Stack`, `Card`, scroll, `GridView`, `Form`, `ListTile`, `PageView` | `{ width?, color? }`: 0 to 8 dp (default 1, out of range clamped), a colour role (default Kino's outline); follows `borderRadius`; a selected card keeps Kino's primary outline |
+| `border` | a box: `Column`, `Row`, `Stack`, `Card`, scroll, `GridView`, `Form`, `ListTile`, `PageView`, a `TextField` or `TextArea` (its box) | `{ width?, color? }`: 0 to 8 dp (default 1, out of range clamped), a colour role (default Kino's outline); follows `borderRadius`; a selected card keeps Kino's primary outline |
 | `elevation` | `Card`, `Stack` | 0 to 24 (clamped): Kino's shadow, following the shape; a plain card is also lifted tonally. No free shadows |
 | `background` | a box | a colour role: the fill (over `color`, which a box still reads as its fill); text and icons inside read in the role's on-colour, and a `Text` or `Icon` coloured with a role that would not read on that fill is drawn in the fill's readable colour |
 | `minWidth`, `maxWidth`, `maxHeight` | any node | the size scale, beside `minHeight`; a minimum above its maximum drops the maximum, logged |
@@ -3776,6 +3833,7 @@ Feature-detect a widget a newer Kino adds with `kino.screen.names.includes("Data
 | `maxTimerMs` | 86,400,000 | longest timer, ms |
 | `maxTimers` | 3 | timers per screen |
 | `timerMaxFailures` | 3 | failures in a row that switch a timer off |
+| `steadyRestDivisor` | 4 | a `steady` timer rests max(`ms`, tick time / this) |
 | `toastMinMs` | 2,000 | shortest toast, ms |
 | `toastMaxMs` | 8,000 | longest toast, ms |
 | `toastDefaultMs` | 3,500 | a toast's default, ms |
@@ -3790,6 +3848,12 @@ Feature-detect a widget a newer Kino adds with `kino.screen.names.includes("Data
 | `gridColumns` | 12 | columns of the twelve-column row |
 | `maxGoRouteChars` | 64 | characters of a `go.screen` `route` |
 | `maxGoArgsBytes` | 4,096 (4 KB) | bytes of `go.screen` `args`, as JSON |
+| `streamMaxChars` | 20,000 | characters of the text of an answer's `stream`; over it the text is cut and `done` says `too_large` |
+| `streamPublishMs` | 80 | a `stream`'s text is painted at most this often (ms) |
+| `streamTimeoutMs` | 60,000 | a `stream`'s default `timeoutMs` |
+| `streamMinTimeoutMs` | 5,000 | a `stream`'s `timeoutMs` is raised to this |
+| `streamMaxTimeoutMs` | 120,000 | a `stream`'s `timeoutMs` is lowered to this |
+| `lifecycleCloseBudgetMs` | 2,000 | ms the root's `lifecycle.close` call may take after the screen closed (its answer is ignored) |
 <!-- ui:limits:end -->
 
 <a id="panel"></a>
@@ -3824,7 +3888,7 @@ the title and its facts, the synopsis, the details, the images and last the cast
 | What | In a panel in screen mode |
 | --- | --- |
 | Result | `{ format: "screen", root, title, titleEn, accent, refreshMs, tabs, tab, player, layout }` (apiVersion 14) |
-| Tree | depth 6, 200 nodes; `AlertDialog`, `BottomSheet`, `PopupMenuButton` not drawn, unless it has an `anchor` (a popover inside the drawer); no `every` (the panel's `refreshMs` is the periodic call) |
+| Tree | depth 6, 200 nodes; `AlertDialog`, `BottomSheet`, `PopupMenuButton`, `video` not drawn, unless it has an `anchor` (a popover inside the drawer); no `every` (the panel's `refreshMs` is the periodic call) |
 | Context adds | `state`, `size`, and `features` holds `"screen"` while screens are on |
 | `panelAction` triggers | `press`, `change`, `submit` |
 | Answer fields kept | `state`, `toast`, `toastEn`, `ui`, `config`, `go`, `close`, `focus`, `player`, `message`, `pause`, `panel` |

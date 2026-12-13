@@ -35,7 +35,8 @@ test("the contract pins kino.ai's limits, codes and lines", () => {
   assert.deepEqual(A.errorCodes, ["unavailable", "rate_limited", "too_large", "timeout", "refused"]);
   assert.deepEqual(A.fromFunctions, ["action", "panelAction", "screenEvent"]);
   assert.equal(A.fromJob, contract.kinoJobs.export);
-  assert.deepEqual(A.limits, { maxPromptBytes: 8192, maxSystemBytes: 2048, maxChars: 4096, defaultMaxChars: 2048, perMinute: 10, perDay: 100, maxInFlight: 1, timeoutMs: 20000, maxRequestChars: 65536, devicePerDay: 300, deviceMaxInFlight: 2 });
+  assert.deepEqual(A.limits, { maxPromptBytes: 8192, maxSystemBytes: 2048, maxChars: 4096, defaultMaxChars: 2048, perMinute: 30, perDay: 500, maxInFlight: 2, timeoutMs: 20000, maxRequestChars: 65536, devicePerDay: 1500, deviceMaxInFlight: 3, dispatcherMaxRequests: 3, attemptTimeoutMs: 8000, maxTools: 16, maxToolParametersBytes: 8192, maxMessages: 40, afterPressMs: 30000 });
+  assert.equal(A.tools, true);
   assert.ok(contract.capabilities.needsApproval.includes("ai"));
   assert.ok(contract.capabilities.declarative.includes("ai"));
   assert.ok(contract.capabilities.standaloneSupplements.includes("ai"));
@@ -60,11 +61,12 @@ test("undeclaredAiProblem: calling kino.ai.ask without the capability is refused
   assert.equal(undeclaredAiProblem({ capabilities: ["screen"] }, "const ai = 1;"), null);
 });
 
+const originOf = (c) => ({ fn: c.function, screen: c.screen === true, press: c.press === true, tick: c.tick === true, job: c.job === true, interactive: c.interactive !== false, personStarted: c.personStarted !== false, pressAgoMs: c.pressAgoMs, door: c.door === true, consumer: c.consumer ? originOf(c.consumer) : undefined });
+
 test("kit parity with the app: origins and requests (ai-cases.json)", () => {
   assert.ok(CASES.origins.length >= 20);
   for (const c of CASES.origins) {
-    const got = aiOriginAllowed({ fn: c.function, screen: c.screen === true, press: c.press === true, tick: c.tick === true, job: c.job === true, interactive: c.interactive !== false, personStarted: c.personStarted !== false });
-    assert.equal(got, c.allowed, c.name);
+    assert.equal(aiOriginAllowed(originOf(c)), c.allowed, c.name);
   }
   for (const c of CASES.requests) {
     const v = aiRequestVerdict(options(c.options));
@@ -108,7 +110,7 @@ test("promptAndSystemCapped and the reply cut at maxChars, never inside a surrog
   assert.equal(aiCut("ab😀c", 4), "ab😀");
 });
 
-test("rateAndDailyLimits: 10 a minute, 100 a day (UTC), then rate_limited", async () => {
+test("rateAndDailyLimits: 30 a minute, 500 a day (UTC), then rate_limited", async () => {
   let t = Date.UTC(2026, 9, 27, 10, 0, 0);
   const api = kitAiApi(manifest(), { env: {}, now: () => t, origin: () => ({ fn: "action" }), model: async () => "ok" });
   for (let i = 0; i < A.limits.perMinute; i++) assert.equal((await api.ask({ prompt: "x" })).ok, true, `ask ${i}`);
@@ -128,15 +130,53 @@ test("rateAndDailyLimits: 10 a minute, 100 a day (UTC), then rate_limited", asyn
   assert.equal((await api.ask({ prompt: "x" })).ok, true);
 });
 
-test("oneInFlight: a second ask while one waits is rate_limited, never queued", async () => {
-  let release;
-  const api = kitAiApi(manifest(), { env: {}, origin: () => ({ fn: "action" }), model: () => new Promise((r) => { release = r; }) });
+test("twoInFlight: two asks wait together, a third is rate_limited, never queued", async () => {
+  const releases = [];
+  const api = kitAiApi(manifest(), { env: {}, origin: () => ({ fn: "action" }), model: () => new Promise((r) => releases.push(r)) });
   const first = api.ask({ prompt: "x" });
+  const second = api.ask({ prompt: "y" });
   await new Promise((r) => setImmediate(r));
-  const second = await api.ask({ prompt: "y" });
-  assert.equal(second.error, "rate_limited");
-  release("done");
+  assert.equal((await api.ask({ prompt: "z" })).error, "rate_limited");
+  releases.forEach((r) => r("done"));
   assert.equal((await first).text, "done");
+  assert.equal((await second).text, "done");
+});
+
+test("tools: messages, tools and toolChoice reach the fake and toolCalls come back", async () => {
+  let seen;
+  const api = kitAiApi(manifest(), { env: {}, origin: () => ({ fn: "action" }), model: async (r) => { seen = r; return { text: "", toolCalls: [{ id: "c1", name: "buscar", arguments: { q: "x" } }] }; } });
+  const a = await api.ask({
+    messages: [{ role: "user", content: "hola" }, { role: "assistant", content: "", toolCalls: [{ id: "c0", name: "buscar", arguments: "{}" }] }, { role: "tool", content: "{}", toolCallId: "c0" }],
+    tools: [{ name: "buscar", parameters: { type: "object" } }], toolChoice: "auto",
+  });
+  assert.equal(seen.messages.length, 3);
+  assert.equal(seen.tools[0].name, "buscar");
+  assert.equal(seen.toolChoice, "auto");
+  assert.deepEqual(plain(a.toolCalls), [{ id: "c1", name: "buscar", arguments: "{\"q\":\"x\"}" }]);
+  assert.equal(createKino(manifest(), { env: {} }).kino.ai.tools, true);
+});
+
+test("tools: the new bounds are refused", () => {
+  const ok = (o) => aiRequestVerdict(o).ok;
+  const tool = (name, parameters = { type: "object" }) => ({ name, parameters });
+  assert.equal(ok({ prompt: "x", messages: [{ role: "user", content: "y" }] }), false);
+  assert.equal(ok({ messages: [] }), false);
+  assert.equal(ok({ messages: Array.from({ length: 41 }, () => ({ role: "user", content: "y" })) }), false);
+  assert.equal(ok({ messages: Array.from({ length: 40 }, () => ({ role: "user", content: "y" })) }), true);
+  assert.equal(ok({ prompt: "x", tools: Array.from({ length: 17 }, (_, i) => tool("t" + i)) }), false);
+  assert.equal(ok({ prompt: "x", tools: Array.from({ length: 16 }, (_, i) => tool("t" + i)) }), true);
+  assert.equal(ok({ prompt: "x", tools: [tool("bad name")] }), false);
+  assert.equal(ok({ prompt: "x", tools: [tool("a".repeat(65))] }), false);
+  assert.equal(ok({ prompt: "x", tools: [tool("t", { type: "object", d: "a".repeat(8192) })] }), false);
+  assert.equal(ok({ prompt: "x", toolChoice: "sometimes" }), false);
+  assert.equal(ok({ prompt: "x", toolChoice: { name: "buscar" } }), true);
+});
+
+test("rate_limited carries retryAfterMs from the fake", async () => {
+  const api = kitAiApi(manifest(), { env: {}, origin: () => ({ fn: "action" }), model: async () => ({ error: "rate_limited", retryAfterMs: 30000 }) });
+  const r = await api.ask({ prompt: "x" });
+  assert.equal(r.error, "rate_limited");
+  assert.equal(r.retryAfterMs, 30000);
 });
 
 test("originsRefused: an open, a tick, a render, a playerEvent, a sync call never ask; a revoke or no capability refuses", async () => {
@@ -208,7 +248,7 @@ test("a refused ask never spends a job run's request (one in flight, the minute 
   assert.ok(jobApi);
 });
 
-test("device-wide caps: 300 a day and 2 at once over every plugin together", async () => {
+test("device-wide caps: 1500 a day and 3 at once over every plugin together", async () => {
   let t = Date.UTC(2026, 9, 27, 0, 0, 1);
   const device = kitAiDevice();
   const apis = Array.from({ length: 4 }, (_, i) => kitAiApi(manifest({ id: `p${i}` }), { env: {}, now: () => t, device, origin: () => ({ fn: "action" }), model: async () => "ok" }));
@@ -226,10 +266,11 @@ test("device-wide caps: 300 a day and 2 at once over every plugin together", asy
   const slow = (id) => kitAiApi(manifest({ id }), { env: {}, device: busy, origin: () => ({ fn: "action" }), model: () => new Promise((r) => releases.push(r)) });
   const a = slow("a").ask({ prompt: "x" });
   const b = slow("b").ask({ prompt: "x" });
+  const c = slow("c").ask({ prompt: "x" });
   await new Promise((r) => setImmediate(r));
-  assert.equal((await slow("c").ask({ prompt: "x" })).error, "rate_limited");
+  assert.equal((await slow("d").ask({ prompt: "x" })).error, "rate_limited");
   releases.forEach((r) => r("done"));
-  assert.equal((await a).ok && (await b).ok, true);
+  assert.equal((await a).ok && (await b).ok && (await c).ok, true);
   const fast = kitAiApi(manifest({ id: "c" }), { env: {}, device: busy, origin: () => ({ fn: "action" }), model: async () => "ok" });
   assert.equal((await fast.ask({ prompt: "x" })).ok, true);
 });

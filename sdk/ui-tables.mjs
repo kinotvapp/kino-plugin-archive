@@ -499,6 +499,7 @@ const ANSWER_TEXT = {
   config: `your settings to write, at most ${L.maxConfigKeys} keys ([bind and config](#bind-and-config))`,
   ui: `local operations (at most ${L.maxUiOps}); an \`open\` waits for the tree the answer asks for`,
   enableJob: `a job id, apiVersion ${contract.kinoJobs.manifest.enableJobApiVersion}: turns on Kino's own row of that job, only after the person's tap; no answer turns it off`,
+  stream: `{ key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, \`caps.includes("stream")\`): Kino reads the request's SSE into the Text with that key, live, and ends with the event \`done\`; only after the person's tap or submit, one at a time. Instead of \`request\`/\`format\`/\`pick\` it may carry \`door: { alias, call, arg? }\` (\`caps.includes("doorStream")\`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as \`done\` with \`error: "door"\` and \`status\` the code`,
   share: `\`{ key }\`, apiVersion ${S.shareAnswer.fromApiVersion}: that node as an image in the system share sheet ([Sharing an image](#share)); only the answer to the person's tap or submit`,
 };
 
@@ -576,13 +577,19 @@ const LIMIT_TEXT = {
   maxPatternRepeat: "largest count in a pattern", maxPatternStates: "steps of a pattern once counts are expanded",
   maxPatternFields: "patterns one submit runs", maxPatternCompileWork: "units of work to read one pattern",
   maxPatternMatchWork: "matcher steps one submit runs", minTimerMs: "shortest timer, ms", maxTimerMs: "longest timer, ms",
-  maxTimers: "timers per screen", timerMaxFailures: "failures in a row that switch a timer off",
+  maxTimers: "timers per screen", timerMaxFailures: "failures in a row that switch a timer off", steadyRestDivisor: "a `steady` timer rests max(`ms`, tick time / this)",
   toastMinMs: "shortest toast, ms", toastMaxMs: "longest toast, ms", toastDefaultMs: "a toast's default, ms",
   timerConfigWriteIntervalMs: "ms between two writes of one setting from a timer", maxQrChars: "characters of a `QrImage` value",
   maxStepperDecimals: "decimals of a `NumberStepper`", maxStepperAbs: "largest `NumberStepper` number either way",
   maxSkeletonLines: "lines of a `Skeleton`", maxTableColumns: "columns of a `DataTable`", maxTableRows: "rows of a `DataTable`",
   maxColSpan: "largest `colSpan`", gridColumns: "columns of the twelve-column row", maxGoRouteChars: "characters of a `go.screen` `route`",
   maxGoArgsBytes: "bytes of `go.screen` `args`, as JSON",
+  streamMaxChars: "characters of the text of an answer's `stream`; over it the text is cut and `done` says `too_large`",
+  streamPublishMs: "a `stream`'s text is painted at most this often (ms)",
+  streamTimeoutMs: "a `stream`'s default `timeoutMs`",
+  streamMinTimeoutMs: "a `stream`'s `timeoutMs` is raised to this",
+  streamMaxTimeoutMs: "a `stream`'s `timeoutMs` is lowered to this",
+  lifecycleCloseBudgetMs: "ms the root's `lifecycle.close` call may take after the screen closed (its answer is ignored)",
 };
 
 const VALUE_TYPE = {

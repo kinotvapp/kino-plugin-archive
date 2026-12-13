@@ -7,6 +7,7 @@
 // can log, so the lines come out in the same order. plugins/sdk/test/screen-cases.json is the case table both sides share.
 import { contract, imageVerdict, isUserServer, javaDouble, screenGoOf, screenItems, titleByIdsOf, urlGoOf, copyGoOf, liveChannelGoOf, useThemeGoOf, setExperienceGoOf, installPluginGoOf, pluginGoOf, applyImageThemeGoOf, episodeGoOf } from "./contract.mjs";
 import { badgeOf, cappedLog, colorHint, panelAccentOf, panelMessageOf, panelPlayerOf, panelRefreshOf, panelTabsOf } from "./panel.mjs";
+import { streamRequestOf } from "./protocol.mjs";
 
 // ---------- limits and name tables (ScreenLimits, ScreenWidgets; numbers come from the contract file) ----------
 
@@ -2930,6 +2931,7 @@ export function checkScreenTree(value, lang = "es", widgets = WIDGETS, { allowSe
   const dropped = [];
   const v = wire(value);
   let every = [];
+  let lifecycle = null;
   let layout = SCREEN_LAYOUT.values[0];
   const tree = cappedLog((line) => dropped.push(line), "screen", (capped) => {
     if (!isObj(v)) { capped("screen: the tree is not a JSON object"); return null; }
@@ -2938,10 +2940,11 @@ export function checkScreenTree(value, lang = "es", widgets = WIDGETS, { allowSe
     if (root !== null) {
       every = timersOf(opt(v, "every"), capped);
       layout = layoutFor(root, opt(v, SCREEN_LAYOUT.field), "screen", capped);
+      lifecycle = lifecycleOf(opt(v, "lifecycle"), capped);
     }
     return root;
   });
-  return { tree, dropped, every, layout };
+  return { tree, dropped, every, layout, lifecycle };
 }
 
 /** contract.manifest.screen.layout (Task 14): the screen result's `layout` field and its values, the default first. */
@@ -2978,9 +2981,28 @@ export function checkScreenTimers(value) {
 }
 
 /**
- * PluginScreenOutput.timersOf: `every` is `{ ms, event }` or a list of at most maxTimers; each needs a valid event name
+ * PluginScreenOutput.timersOf: `every` is `{ ms, event, steady? }` or a list of at most maxTimers; each needs a valid event name
  * (never `open`, never repeated) and a number `ms`, raised to minTimerMs or lowered to maxTimerMs (whole milliseconds).
  */
+/**
+ * PluginScreenOutput.lifecycleOf: the root's `lifecycle` `{ ready?, show?, hide?, close? }`; each value a valid event name (never
+ * `open`), any other entry dropped, logged. `{ ready, show, hide, close }` (null for the missing), or null when none is valid.
+ */
+export function lifecycleOf(raw, log) {
+  if (absent(raw)) return null;
+  if (!isObj(raw)) { log("screen: lifecycle is not an object, dropped"); return null; }
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!LIFECYCLE_KEYS.includes(k)) log(`screen: lifecycle.${k} is not ready, show, hide or close, dropped`);
+    else if (typeof v !== "string" || !ID.test(v)) log(`screen: lifecycle.${k} ${fmt(v)} is not a valid event name, dropped`);
+    else if (v === RESERVED_EVENT) log(`screen: lifecycle.${k} event "${RESERVED_EVENT}" is reserved, dropped`);
+    else out[k] = v;
+  }
+  if (Object.keys(out).length === 0) return null;
+  return { ready: out.ready ?? null, show: out.show ?? null, hide: out.hide ?? null, close: out.close ?? null };
+}
+const LIFECYCLE_KEYS = contract.manifest.screen.lifecycle.events;
+
 function timersOf(raw, log) {
   if (absent(raw)) return [];
   let list;
@@ -3002,12 +3024,14 @@ function timersOf(raw, log) {
     if (v < LIMITS.minTimerMs) { ms = LIMITS.minTimerMs; log(`${where} ms ${fmt(v)} is below ${LIMITS.minTimerMs}, raised to ${LIMITS.minTimerMs}`); }
     else if (v > LIMITS.maxTimerMs) { ms = LIMITS.maxTimerMs; log(`${where} ms ${fmt(v)} is above ${LIMITS.maxTimerMs}, lowered to ${LIMITS.maxTimerMs}`); }
     else ms = Math.floor(v);
-    out.push({ ms, event });
+    const sv = opt(t, "steady");
+    if (sv !== undefined && sv !== null && typeof sv !== "boolean") log(`${where} steady ${fmt(sv)} is not true or false, ignored`);
+    out.push(sv === true ? { ms, event, steady: true } : { ms, event });
   });
   return out;
 }
 
-const EMPTY_ANSWER = { state: null, dialog: null, sheet: null, menu: null, toast: null, go: null, route: null, close: false, focus: null, config: null, ui: [] };
+const EMPTY_ANSWER = { state: null, dialog: null, sheet: null, menu: null, toast: null, go: null, route: null, close: false, focus: null, config: null, ui: [], stream: null };
 export { EMPTY_ANSWER };
 
 /**
@@ -3051,11 +3075,11 @@ export function forDismiss(a, log) {
  * `sheet`, `menu`, `focus`, `go` and `route` dropped, each logged.
  */
 export function forTimer(a, log) {
-  const fields = ["dialog", "sheet", "menu", "focus", "go", "route", "share", "enableJob"].filter((f) => a[f]);
+  const fields = ["dialog", "sheet", "menu", "focus", "go", "route", "share", "enableJob", "stream"].filter((f) => a[f]);
   if (a.ui && a.ui.length > 0) fields.push("ui");
   if (fields.length === 0) return a;
   for (const f of fields) log(`screen: a timer's answer.${f} is dropped (a timer's answer keeps only ${S.timerAnswerFields.join(", ")})`);
-  return { ...a, dialog: null, sheet: null, menu: null, focus: null, go: null, route: null, share: null, enableJob: null, ui: [] };
+  return { ...a, dialog: null, sheet: null, menu: null, focus: null, go: null, route: null, share: null, enableJob: null, stream: null, ui: [] };
 }
 
 /**
@@ -3129,7 +3153,47 @@ function answerOf(o, lang, log, allowSeries = true, settings = null, apiVersion 
   const config = configOf(opt(o, "config"), settings, log);
   // Last, so its log lines come after the other fields' (as a panel answer's always did).
   const ui = reader.uiOf(opt(o, "ui"), "screen: answer");
-  return { state, dialog, sheet, menu, toast, go, route, close: opt(o, "close") === true, focus, config, ui, share: shareOf(opt(o, "share"), log), enableJob: enableJobOf(opt(o, "enableJob"), log) };
+  return { state, dialog, sheet, menu, toast, go, route, close: opt(o, "close") === true, focus, config, ui, share: shareOf(opt(o, "share"), log), enableJob: enableJobOf(opt(o, "enableJob"), log), stream: streamOf(opt(o, "stream"), log) };
+}
+
+/**
+ * PluginScreenOutput.streamOf: an answer's `stream`, `{ key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? }`,
+ * as `{ key, url, method, headers, body, pick: [..], done, timeoutMs }`; with `door: { alias, call, arg? }` instead of
+ * `request`/`format`/`pick` it is `{ ..., door: { alias, call, argJson } }` with the request fields empty (another plugin's stream
+ * call). A bad shape, or both door and request, is dropped, logged. Null when none.
+ */
+function streamOf(raw, log) {
+  if (absent(raw)) return null;
+  const bad = (why) => { log(`screen: answer.stream ${why}, dropped`); return null; };
+  if (!isObj(raw)) return bad("is not an object");
+  const hasDoor = !absent(opt(raw, "door"));
+  if (hasDoor && Object.hasOwn(raw, "request")) return bad("has both door and request");
+  const key = opt(raw, "key");
+  if (typeof key !== "string" || !ID.test(key)) return bad(`key ${fmt(key)} is not a valid key`);
+  if (!hasDoor && opt(raw, "format") !== "sse") return bad(`format ${fmt(opt(raw, "format"))} is not "sse"`);
+  let door = null;
+  let url = "", method = "", headers = {}, body = null, path = [];
+  if (hasDoor) {
+    const d = opt(raw, "door");
+    if (!isObj(d)) return bad("door is not an object");
+    const NAME = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
+    if (typeof opt(d, "alias") !== "string" || !NAME.test(opt(d, "alias"))) return bad("door.alias is not an alias");
+    if (typeof opt(d, "call") !== "string" || !NAME.test(opt(d, "call"))) return bad("door.call is not a call name");
+    const arg = opt(d, "arg");
+    if (!absent(arg) && !isObj(arg)) return bad("door.arg is not an object");
+    door = { alias: opt(d, "alias"), call: opt(d, "call"), argJson: absent(arg) ? null : JSON.stringify(arg) };
+  } else {
+    const r = streamRequestOf(opt(raw, "request"), opt(raw, "pick"));
+    if (typeof r === "string") return bad(r);
+    ({ url, method, headers, body, pick: path } = r);
+  }
+  const done = opt(raw, "done");
+  if (typeof done !== "string" || !ID.test(done) || done === RESERVED_EVENT) return bad(`done ${fmt(done)} is not a valid event name`);
+  const t = opt(raw, "timeoutMs");
+  let timeoutMs = LIMITS.streamTimeoutMs;
+  if (typeof t === "number" && Number.isFinite(t)) timeoutMs = Math.min(LIMITS.streamMaxTimeoutMs, Math.max(LIMITS.streamMinTimeoutMs, Math.floor(t)));
+  else if (!absent(t)) log(`screen: answer.stream timeoutMs ${fmt(t)} is not a number, ${timeoutMs} used`);
+  return door ? { key, url, method, headers, body, pick: path, done, timeoutMs, door } : { key, url, method, headers, body, pick: path, done, timeoutMs };
 }
 
 /** PluginScreenOutput.enableJobOf: an answer's `enableJob`, a job id; anything else dropped, logged. */
@@ -3414,7 +3478,7 @@ export function printScreenTree(n) {
 
 /** The summary of an answer's fields, as the shared case table spells it. */
 export function answerFields(a) {
-  return [a.state && "state", a.dialog && "dialog", a.sheet && "sheet", a.menu && "menu", a.toast && "toast", a.go && "go", a.route && "route", a.close && "close", a.focus && "focus", a.config && "config", a.ui && a.ui.length > 0 && "ui", a.share && "share"].filter(Boolean);
+  return [a.state && "state", a.dialog && "dialog", a.sheet && "sheet", a.menu && "menu", a.toast && "toast", a.go && "go", a.route && "route", a.close && "close", a.focus && "focus", a.config && "config", a.ui && a.ui.length > 0 && "ui", a.share && "share", a.stream && "stream"].filter(Boolean);
 }
 
 // ---------- forms (ScreenPatterns, ScreenForms) ----------

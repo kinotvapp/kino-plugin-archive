@@ -16,7 +16,7 @@ test("the contract pins the slots, the limits and the additive version", () => {
   assert.equal(F.slotField, "focusSlot");
   assert.deepEqual(F.dataFields, ["backdrop", "logo", "title", "titleEn", "subtitle", "subtitleEn", "ref", "kind", "id", "adult"]);
   assert.deepEqual(F.slots, { backdrop: "image", title: "text", subtitle: "text", play: "button", logo: "image" });
-  assert.deepEqual(contract.manifest.screen.context.capsValues, ["immersive", "focusDetails", "searchHere", "focusLogo"]);
+  assert.deepEqual(contract.manifest.screen.context.capsValues, ["immersive", "focusDetails", "searchHere", "focusLogo", "steadyTimers", "stream", "lifecycle", "doorStream"]);
   assert.equal(F.crossfadeMs, 250);
   assert.equal(contract.additiveFromApp.focusDetails, "0.9.94");
 });

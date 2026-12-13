@@ -39,7 +39,7 @@ export function qrScanOriginAllowed({ fn, screen = false, press = false, tick = 
 /** The origin of the call running now, as the kit knows it: [kitCall]'s export and [kitScreenCall]'s marks. */
 export function currentQrOrigin() {
   const marks = kitScreenCall.getStore();
-  return { fn: kitCall.getStore(), screen: marks !== undefined, press: marks?.press === true, tick: marks?.tick === true };
+  return { fn: kitCall.getStore(), screen: marks !== undefined, press: marks?.press === true, tick: marks?.tick === true, pressAgoMs: marks?.pressAgoMs };
 }
 
 /**
@@ -53,7 +53,16 @@ export const kitJobRequest = new AsyncLocalStorage();
  * contract.kinoAi.fromJob as its export; otherwise the person's own action, by the same rule as kino.qr.scan over
  * contract.kinoAi.fromFunctions. Shared cases: test/ai-cases.json (run by the app too).
  */
-export function aiOriginAllowed({ fn, screen = false, press = false, tick = false, interactive = true, personStarted = true, job = false }) {
+export function aiOriginAllowed(o) {
+  const { fn, screen = false, tick = false, interactive = true, personStarted = true, pressAgoMs, door = false, consumer } = o;
+  // A door provider's call (proto_<door>_<call>): only when the consumer's call was the person's action or their job, never a tick or another door.
+  if (door) return fn.startsWith("proto_") && consumer !== undefined && !consumer.tick && !consumer.door && aiOriginAllowed(consumer);
+  // A screen timer's tick: only within contract.kinoAi.limits.afterPressMs of the person's last tap or submit in that screen (pressAgoMs, absent: never).
+  if (tick) return screen && interactive && personStarted && contract.kinoAi.fromFunctions.includes(fn) && pressAgoMs !== undefined && pressAgoMs <= contract.kinoAi.limits.afterPressMs;
+  return aiFromPerson(o);
+}
+
+function aiFromPerson({ fn, screen = false, press = false, tick = false, interactive = true, personStarted = true, job = false }) {
   if (job) return fn === contract.kinoAi.fromJob;
   if (!interactive || !personStarted || tick || !contract.kinoAi.fromFunctions.includes(fn)) return false;
   const fromScreen = screen || fn === contract.manifest.screen.exports.event;

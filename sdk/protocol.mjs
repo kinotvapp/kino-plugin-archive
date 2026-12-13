@@ -102,6 +102,30 @@ const objectOf = (raw, what) => (isObject(raw) ? raw : fail(`${what} must be an 
 const optionalObject = (o, key, what) => (isNull(o[key]) ? {} : objectOf(o[key], what));
 const nameOf = (key, what) => (NAME.test(key) ? key : fail(`${what} "${key.slice(0, 40)}" must be letters and digits, starting with a letter (at most 32)`));
 
+/**
+ * The one validation of a stream request (the app's StreamRequests.parse), shared by a screen's `stream.request` and a provider's
+ * stream call: `{ url, method, headers, body, pick }`, or a string saying what is wrong.
+ */
+export function streamRequestOf(req, pick) {
+  if (!isObject(req)) return "request is not an object";
+  if (typeof req.url !== "string" || !req.url.startsWith("https://")) return "request.url is not an https url";
+  if (!isNull(req.body) && typeof req.body !== "string") return "request.body is not a text";
+  const body = isNull(req.body) ? null : req.body;
+  if (!isNull(req.method) && req.method !== "GET" && req.method !== "POST") return "request.method is not GET or POST";
+  const method = isNull(req.method) ? (body !== null ? "POST" : "GET") : req.method;
+  const headers = {};
+  if (!isNull(req.headers)) {
+    if (!isObject(req.headers)) return "request.headers is not an object";
+    for (const k of Object.keys(req.headers)) {
+      if (typeof req.headers[k] !== "string") return `request.headers.${k.slice(0, 40)} is not a text`;
+      headers[k] = req.headers[k];
+    }
+  }
+  const path = typeof pick === "string" ? pick.split(".") : Array.isArray(pick) ? pick.map((x) => (typeof x === "string" ? x : "")) : null;
+  if (!path || !path.length || path.some((x) => !x)) return "pick is not a non-empty list of names";
+  return { url: req.url, method, headers, body, pick: path };
+}
+
 /** `provides` as the app reads it: doors with their calls, streams and types. Throws Error with the app's message. */
 export function parseProvides(raw) {
   const doors = objectOf(raw, "provides");
@@ -126,7 +150,9 @@ function parseDoor(door, o) {
   const calls = Object.fromEntries(sortedKeys(callObjs).map((c) => {
     const co = objectOf(callObjs[c], `${where}: call "${c}"`);
     if (isNull(co.out)) fail(`${where}: call "${c}" needs an "out"`);
-    return [nameOf(c, "call"), { input: typeRef(isNull(co.in) ? {} : co.in, `${where}: call "${c}".in`), output: typeRef(co.out, `${where}: call "${c}".out`) }];
+    // The literal "stream": the export answers the SSE request Kino runs for the consumer (no output type).
+    const isStream = co.out === "stream";
+    return [nameOf(c, "call"), { input: typeRef(isNull(co.in) ? {} : co.in, `${where}: call "${c}".in`), output: isStream ? null : typeRef(co.out, `${where}: call "${c}".out`), isStream }];
   }));
   const streamObjs = optionalObject(o, "streams", `${where}: streams`);
   if (Object.keys(streamObjs).length > P.provides.maxStreamsPerDoor) fail(`${where}: at most ${P.provides.maxStreamsPerDoor} streams`);
@@ -338,6 +364,7 @@ export function createProtocolCaller({ consumes, providers, caller = KIT_CALLER,
   };
   const callOne = async (provider, door, call, arg) => {
     const decl = door.calls[call];
+    if (decl?.isStream) throw protocolError("not_declared", `"${call}" is a stream call: use streamSpec`);
     const name = exportOf(door.name, call);
     if (typeof provider.plugin[name] !== "function") throw protocolError("provider_failed", `the provider does not export ${name}`);
     if (!admit(bucketOf(provider, door), P.call.maxCalls)) throw protocolError("rate_limited", `at most ${P.call.maxCalls} calls in ${P.call.windowMs / 1000} s per door`);
@@ -370,7 +397,7 @@ export function createProtocolCaller({ consumes, providers, caller = KIT_CALLER,
     async call(alias, call, arg) {
       const { use, provider, door } = resolveUse(alias, (u) => u.calls.includes(call));
       const decl = door.calls[call];
-      if (!decl) throw protocolError("not_declared", `the door "${use.door}" has no call "${call}"`);
+      if (!decl || decl.isStream) throw protocolError("not_declared", `the door "${use.door}" has no call "${call}"`);
       const name = exportOf(door.name, call);
       if (typeof provider.plugin[name] !== "function") throw protocolError("provider_failed", `the provider does not export ${name}`);
       if (!admit(bucketOf(provider, door), P.call.maxCalls)) throw protocolError("rate_limited", `at most ${P.call.maxCalls} calls in ${P.call.windowMs / 1000} s per door`);
@@ -379,6 +406,25 @@ export function createProtocolCaller({ consumes, providers, caller = KIT_CALLER,
       const output = validateOutput(decl.output, door.types, await invoke(provider, name, input.value));
       if (!output.ok) throw protocolError("bad_output", output.message);
       return output.value;
+    },
+    /**
+     * A stream call (`"out": "stream"`, kino.d.ts `streamSpec`): same checks as `call`, but the provider's answer is the SSE request
+     * the kit runs for the consumer, so it skips nothing the app does not (the app skips the secret scrub). Returns
+     * `{ providerId, request: { url, method, headers, body, pick } }`; throws `{ code }`.
+     */
+    async streamSpec(alias, call, arg) {
+      const { use, provider, door } = resolveUse(alias, (u) => u.calls.includes(call));
+      const decl = door.calls[call];
+      if (!decl?.isStream) throw protocolError("not_declared", `the door "${use.door}" has no stream call "${call}"`);
+      const name = exportOf(door.name, call);
+      if (typeof provider.plugin[name] !== "function") throw protocolError("provider_failed", `the provider does not export ${name}`);
+      if (!admit(bucketOf(provider, door), P.call.maxCalls)) throw protocolError("rate_limited", `at most ${P.call.maxCalls} calls in ${P.call.windowMs / 1000} s per door`);
+      const input = validateInput(decl.input, door.types, arg);
+      if (!input.ok) throw protocolError("bad_input", input.message);
+      const answer = await invoke(provider, name, input.value);
+      const request = streamRequestOf(answer?.request, answer?.pick);
+      if (!isObject(answer) || answer.format !== "sse" || typeof request === "string") throw protocolError("bad_output", `${name} must answer { request, format: "sse", pick }${typeof request === "string" ? `: ${request}` : ""}`);
+      return { providerId: provider.id ?? null, request };
     },
     /** One poll of a stream: `{ items, cursor }`, each item checked against the stream's `out` (bad_output otherwise). */
     async poll(alias, stream, cursor = null) {
