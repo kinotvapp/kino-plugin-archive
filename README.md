@@ -25,26 +25,34 @@ are dropped by Kino, whose episode numbers start at 1.
 
 ## The screen
 
-Since 1.5.0 the plugin also has a screen of its own: press *Internet Archive* in Kino's menu. It is the example to copy for
-a plugin with a mini-app (the code is the second half of `plugin.js`, commented for learning; guide: [GUIDE.md section 13](GUIDE.md), components: [ui.md](ui.md)).
+The plugin also has a screen of its own (since 1.5.0, redesigned in 1.6.0): press *Internet Archive* in Kino's menu. It is the
+example to copy for a plugin with a mini-app (the code is the second half of `plugin.js`, commented for learning; guide:
+[GUIDE.md section 13](GUIDE.md), components: [ui.md](ui.md)). It has Kino's modern look:
 
-- **One compact bar** (`AppBar` with `mergeWithKinoBar` and `dense`): the name, a search button (the field takes the bar's place;
-  it calls the same `search` as Kino's own search and draws a `titleGrid`), Ajustes and a close button.
-- **Tabs** (`TabBar`): *Películas*, *TV clásica* and *Animación* (the same three collections as `home`), *Mis direcciones* (only
-  if the person filled addresses in Configurar) and *Mi lista*. On a TV the tabs move into the bar.
-- **Each collection tab**: a carousel (`PageView` of `heroCard`, autoplay 6 s, *Ver ahora* plays through `resolve`, *Más info* opens
-  the title in Kino), then `titleRail` rows (most watched, recently added, the 30s, 40s and 50s) and *Ver todo*.
-- **Ver todo** is a route (`route push`): a `titleGrid` with `Chips` to sort (most watched, recent, title) and to pick a decade,
-  and *load more* (`onEndReached`).
-- **Mi lista**: favourites kept in `kino.storage`, added from the carousel and removed from the list.
-- **Ajustes**: Kino's own settings form (`settings` node) inside the screen.
+- **Immersive** (`Scaffold` with `immersive: true`, only when the context's `caps` has `"immersive"`): no bar, the carousel runs
+  edge to edge under the status bar and the controls keep clear of the context's `insets`. A Kino without it gets one compact
+  bar (`AppBar` with `mergeWithKinoBar` and `dense`) with the same content.
+- **Floating controls** over the picture, in one `Stack` with `positioned` children: a round pill with the name and a chevron
+  (it opens the sections menu: *Películas*, *TV clásica*, *Animación*, *Mis direcciones* if the person set addresses,
+  *Mi lista*, *Ver todo*, *Ajustes*) and a round search button (the field takes its place; it calls the same `search` as
+  Kino's own search and draws a `titleGrid`). Kino draws its own Close at the top end. On a TV the sections are tabs in a row on top.
+- **Carousel** (`PageView`, autoplay 6 s): each page is a `Stack` with the picture, a dark scrim (a `data:` PNG), a label box
+  (*MÁS VISTO #1*), a big title, a line such as *Película · 1938 · Comedia* and the buttons *Ver ahora* (plays through `resolve`)
+  and *Más info* (opens the title in Kino).
+- **Rows**: *Top 10 más vistos* (outlined numbers, also `data:` PNGs, over each poster), small-poster `titleRail` rows (recently
+  added, the 30s, 40s and 50s) and the mosaic *¿Qué te provoca?* (each tile opens *Ver todo* filtered by an archive.org subject).
+  `test/make-art.mjs` draws the pictures with the plugin's theme colours.
+- **Ver todo** is a route (`route push`): a `titleGrid` with `Chips` to sort and to pick a decade, and *load more* (`onEndReached`).
+- **Mi lista**: favourites kept in `kino.storage`, added from the carousel and removed from the list. **Ajustes**: Kino's own
+  settings form (`settings` node) inside the screen.
 - Skeletons while loading (shown at once with local `ui` operations), a friendly error with *Reintentar*, every text in
-  Spanish and English (`text`/`textEn`), and sizes that adapt to phone, tablet and TV.
-- Not done on purpose: a "continue watching" row (Kino's own Home already has it, and a plugin never learns the playback position;
+  Spanish and English (`text`/`textEn`), per-size values for phone, tablet and TV, and a `theme` in the manifest.
+- Only titles with a video that `resolve` can play are listed: every query asks archive.org for the playable `format`s.
+- Not done on purpose: a "continue watching" row (Kino's own Home has it, and a plugin never learns the playback position;
   `kino.progress` is for items Kino does not play) and a quality setting (`resolve` already picks the best mp4).
 
-Because of the screen the manifest is now apiVersion 37 (Kino 0.9.96 or later). `node sdk/run.mjs . screen`, `node sdk/run.mjs . screenEvent open`
-and `node --test test/*.test.mjs` run it on your computer.
+The manifest is apiVersion 37 (Kino 0.9.96 or later). `node sdk/run.mjs . screen` (add `--context '{"caps":["immersive"],"insets":{"top":37,"bottom":24,"left":0,"right":0}}'`
+for the immersive layout), `node sdk/run.mjs . screenEvent open` and `node --test test/*.test.mjs` run it on your computer.
 
 ## Your own addresses (Configurar)
 

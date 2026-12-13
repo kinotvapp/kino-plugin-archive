@@ -73,41 +73,94 @@ test("the manifest declares the screen and the widget at the kit's latest apiVer
   assert.deepEqual(manifest.screen, { label: "Internet Archive", icon: "movie", menuOpens: "screen", opensFrom: ["menu"] });
 });
 
-test("before data arrives the screen draws skeletons inside one merged bar and a TabBar", async () => {
+const IMMERSIVE = { caps: ["immersive"], insets: { top: 37, bottom: 24, left: 0, right: 0 } };
+const TV = { device: "tv", size: { widthClass: "expanded", heightClass: "medium", orientation: "landscape" } };
+
+test("before data arrives: skeletons; immersive (no bar) when Kino can, one merged bar when it cannot", async () => {
   const t = await setup();
-  const r = await t.draw();
-  assert.deepEqual(r.dropped, []);
-  assert.ok(ofType(r.tree, "tabs").length === 1, "a TabBar");
-  assert.ok(ofType(r.tree, "skeleton").length > 3);
-  assert.equal(r.tree.appBar.mergeWithKinoBar, true);
+  const plain = await t.draw();
+  assert.deepEqual(plain.dropped, []);
+  assert.ok(ofType(plain.tree, "skeleton").length > 3);
+  assert.equal(plain.tree.appBar.mergeWithKinoBar, true, "no immersive cap: an ordinary compact bar");
+  assert.ok(!plain.tree.immersive);
+  assert.equal(ofType(plain.tree, "tabs").length, 0, "no tabs on a phone: the pill/menu is the navigation");
+  const im = await t.draw(IMMERSIVE);
+  assert.deepEqual(im.dropped, []);
+  assert.equal(im.tree.immersive, true);
+  assert.equal(im.tree.appBar, null, "immersive: no AppBar, Kino draws its own Close");
+  assert.equal(find(im.tree, (n) => n.key === "cine").length, 1, "one Stack: the page, then the floating controls");
 });
 
-test("open loads the first tab: carousel, rails, Ver todo, no node dropped, in both languages and on phone, tablet and TV", async () => {
+test("immersive: a pill with a menu and a search button float over the page, clear of Kino's Close and the insets", async () => {
+  const t = await setup();
+  const r = await t.draw(IMMERSIVE);
+  const pill = find(r.tree, (n) => n.key === "menuPill")[0];
+  assert.ok(pill && pill.onTap.event.name === "menu");
+  assert.equal(pill.style.positioned.top.dp, 45, "37 dp of status bar + 8");
+  const holder = find(r.tree, (n) => n.key === "searchHolder")[0];
+  assert.equal(holder.style.positioned.right.dp, 56, "Kino's own Close keeps the corner");
+  const menu = await t.send("menu", { state: state({ tab: "films" }) });
+  assert.deepEqual(menu.dropped, []);
+  const labels = JSON.stringify(menu.answer.menu);
+  for (const word of ["Películas", "TV clásica", "Animación", "Mi lista", "Ver todo", "Ajustes"]) assert.ok(labels.includes(word), word);
+  assert.ok(menu.answer.menu.items.length <= 8);
+});
+
+test("on a TV the sections are tabs in a row on top", async () => {
+  const t = await setup();
+  const opened = await t.send("open");
+  const r = await t.draw({ ...TV, state: state(opened.answer.state) });
+  assert.deepEqual(r.dropped, []);
+  assert.equal(ofType(r.tree, "tabs").length, 1);
+  assert.equal(find(r.tree, (n) => n.key === "menuPill").length, 0);
+});
+
+test("open loads the first section: carousel, Top 10, rows, moods and Ver todo, no node dropped, es and en, phone, tablet and TV", async () => {
   const t = await setup();
   const opened = await t.send("open");
   assert.deepEqual(opened.dropped, []);
   assert.equal(opened.answer.state.tab, "films");
   assert.ok(JSON.stringify(opened.answer.state).length < 64 * 1024);
-  for (const over of [{ device: "phone" }, { device: "tv", size: { widthClass: "expanded", heightClass: "medium", orientation: "landscape" } }, { size: { widthClass: "medium", heightClass: "medium", orientation: "portrait" } }]) {
+  for (const over of [{}, IMMERSIVE, TV, { size: { widthClass: "medium", heightClass: "medium", orientation: "portrait" } }]) {
     for (const lang of ["es", "en"]) {
       const r = await t.draw({ ...over, lang, state: state(opened.answer.state) });
       assert.deepEqual(r.dropped, [], `${JSON.stringify(over)} ${lang}`);
-      assert.equal(ofType(r.tree, "tabs").length, 1);
-      assert.ok(ofType(r.tree, "pageView").length === 1 || ofType(r.tree, "heroCard").length >= 1, "carousel");
-      assert.ok(ofType(r.tree, "heroCard").length >= 2);
-      assert.equal(ofType(r.tree, "titleRail").length, 5, "top, new and three decades");
+      assert.equal(ofType(r.tree, "pageView").length, 1, "the carousel");
+      assert.equal(ofType(r.tree, "titleRail").length, 4, "recent and three decades (the most watched is the Top 10)");
+      assert.equal(ofType(r.tree, "titleRail").some((x) => x.items.some((i) => i.backdrop)), false);
+      assert.equal(find(r.tree, (n) => n.key === "top10").length, 1);
+      assert.equal(ofType(r.tree, "image").filter((n) => String(n.key).startsWith("topN-")).length, 10, "numbers 1 to 10, as data: pictures");
+      assert.equal(find(r.tree, (n) => String(n.key).startsWith("mood-") && n.type === "col").length, 6);
     }
   }
-  const es = await t.draw({ state: state(opened.answer.state) });
-  const en = await t.draw({ lang: "en", state: state(opened.answer.state) });
-  assert.ok(has(es.tree, /Ver ahora/), "/Ver ahora/");
-  assert.ok(has(en.tree, /Watch now/), "/Watch now/");
+  const es = await t.draw({ ...IMMERSIVE, state: state(opened.answer.state) });
+  const en = await t.draw({ ...IMMERSIVE, lang: "en", state: state(opened.answer.state) });
+  assert.ok(has(es.tree, /Ver ahora/) && has(es.tree, /Más info/) && has(es.tree, /MÁS VISTO #1/) && has(es.tree, /¿Qué te provoca\?/));
+  assert.ok(has(en.tree, /Watch now/) && has(en.tree, /More info/) && has(en.tree, /MOST WATCHED #1/) && has(en.tree, /What are you in the mood for\?/));
+  assert.ok(has(es.tree, /data:image\/png;base64,/), "the scrim and the numbers are data: pictures");
   // The carousel autoplays and its buttons play and open the title through the catalogue's own refs.
   assert.equal(find(es.tree, (n) => n.type === "pageView")[0].autoPlayMs, 6000);
   const watch = find(es.tree, (n) => n.key === "watch-film1-0")[0];
   assert.equal(watch.onTap.go.play.ref, "film1-0");
   assert.equal(find(es.tree, (n) => n.key === "info-film1-0")[0].onTap.go.title.ref, "film1-0");
   assert.ok(has(es.tree, /https:\/\/archive\.org\/services\/img\/film1-0/));
+  // Top 10 and mosaics open a title / a filtered "Ver todo".
+  assert.equal(find(es.tree, (n) => n.key === "top-film1-3")[0].onTap.go.title.ref, "film1-3");
+});
+
+test("a mood tile opens Ver todo filtered by that archive.org subject", async () => {
+  const t = await setup();
+  const r = await t.send("mood", { arg: "films|silent", state: state() });
+  assert.deepEqual(r.dropped, []);
+  assert.equal(r.answer.route.push, "all");
+  assert.equal(r.answer.state.grid.topic, "silent");
+  assert.ok(decodeURIComponent(t.asked.at(-1)).includes('subject:("silent")'));
+  const view = await t.draw({ route: { name: "all", params: { tab: "films" } }, state: state(r.answer.state) });
+  assert.deepEqual(view.dropped, []);
+  assert.ok(has(view.tree, /Cine mudo/));
+  const filtered = await t.send("filter", { arg: "decade", value: "1930", route: { name: "all", params: { tab: "films" } }, state: state(r.answer.state) });
+  assert.ok(decodeURIComponent(t.asked.at(-1)).includes('subject:("silent")'), "the topic survives a filter change");
+  assert.equal(filtered.answer.state.grid.topic, "silent");
 });
 
 test("changing tab loads that collection; Mi lista needs no network", async () => {
