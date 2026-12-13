@@ -17,9 +17,12 @@ function png(w, h, rgba) {
 }
 const uri = (b) => "data:image/png;base64," + b.toString("base64");
 
-// The scrim: transparent at the top, the background colour at the bottom.
+// The scrim: transparent at the top, the background colour at the bottom. It is VERY wide on purpose: an Image with fit "cover"
+// scales the picture until it fills the box and crops the rest, so a narrow picture would be enlarged by width and only its
+// middle band (a flat tint with a hard top edge) would show. Wider than any box (aspect 25:1 against 8:1 at most), it is scaled
+// by height and every row of the gradient is seen.
 function scrim() {
-  const w = 4, h = 128, px = Buffer.alloc(w * h * 4);
+  const w = 1600, h = 64, px = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const t = y / (h - 1), a = Math.round(255 * Math.min(1, Math.pow(t, 1.6) * 1.02));
     px.set([...BG, a], (y * w + x) * 4);
