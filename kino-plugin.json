@@ -1,8 +1,8 @@
 {
   "id": "archive-org",
   "name": "Internet Archive",
-  "version": "1.4.2",
-  "apiVersion": 3,
+  "version": "1.5.0",
+  "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas de dominio público y televisión clásica de archive.org",
   "author": "kinotvapp",
@@ -17,8 +17,18 @@
     "browse",
     "episodes",
     "resolve",
-    "download"
+    "download",
+    "screen",
+    "homeWidget"
   ],
+  "screen": {
+    "label": "Internet Archive",
+    "icon": "movie",
+    "menuOpens": "screen",
+    "opensFrom": [
+      "menu"
+    ]
+  },
   "color": "#E0A030",
   "icon": "icon.png",
   "settings": [

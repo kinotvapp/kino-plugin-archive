@@ -498,3 +498,423 @@ export async function resolve(ref) {
     durationMs: seconds > 0 ? Math.round(seconds * 1000) : undefined,
   };
 }
+
+// =====================================================================================================================
+// THE SCREEN (apiVersion 14+): a mini-app inside Kino. Everything above is the catalogue (search, home...); everything
+// below only DESCRIBES a screen. Three ideas to keep in mind while you read it:
+//   1. `screen()` is a pure view: it gets the state and returns a tree of nodes. No network in it.
+//   2. `screenEvent()` reacts (a tap, a typed text) and answers with a `state` patch; Kino then calls `screen()` again.
+//   3. Kino keeps the state (max 64 KB), so we store titles in a COMPACT form and rebuild the full card on every render.
+// It reuses the catalogue code on purpose: `docs()`, `toItem()`, `search()`, `ownRows()`... one source of truth.
+// =====================================================================================================================
+
+// Texts come in Spanish and English: `tw("hola", "hello")` gives { text, textEn }; `tw(es, en, "labelText")` gives labelText/labelTextEn.
+const tw = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
+
+// ---- The tabs: the same collections `home` and `browse` already use (ROWS), plus two of the person's own ---------------
+const TAB_NAMES = {
+  films: ["Películas", "Films"],
+  tv: ["TV clásica", "Classic TV"],
+  cartoons: ["Animación", "Animation"],
+  mine: ["Mis direcciones", "My addresses"],
+  list: ["Mi lista", "My list"],
+};
+// "Mis direcciones" shows only when the person filled addresses in Configurar; "Mi lista" is always there.
+function screenTabs() {
+  return [...ROWS.map((r) => r.id), ...(sources().length ? ["mine"] : []), "list"];
+}
+
+// ---- Compact titles: [identifier, title, year, kind, ref?, overview?] -----------------------------------------------------
+// The state may hold 64 KB, so a title is a short array and `card()` rebuilds the KinoItem Kino's cards want.
+const compact = (c, overview) => [c.id, c.title.slice(0, 80), c.year || "", c.kind, c.ref === c.id ? "" : c.ref, overview || ""];
+const card = ([id, title, year, kind, ref]) => ({
+  id,
+  ref: ref || id,
+  title,
+  kind,
+  ...(year ? { year } : {}),
+  poster: BASE + "/services/img/" + encodeURIComponent((ref || id).split("|")[0]), // archive.org draws the thumbnail of any item
+});
+// What `go.title` and `go.play` need to open a title in Kino (and play it through our own `resolve`).
+const goTitle = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
+
+// ---- Loading a tab (only in screenEvent) ----------------------------------------------------------------------------------
+const RAIL_SIZE = 20;
+const DECADES = [1930, 1940, 1950];
+const tabCache = new Map(); // the runtime may close when idle: the state, not this, is the source of truth; this only saves requests
+
+// A collection tab = the carousel + five rails, asked all at once. A rail that fails is left out; only if all fail the tab fails.
+async function loadCollection(row) {
+  const asks = [
+    { id: "top", title: "Más vistos", titleEn: "Most watched", query: row.query },
+    { id: "new", title: "Recién agregados", titleEn: "Recently added", query: row.query, sort: NEWEST },
+    // `year:[a TO b]` is archive.org's own range syntax: a decade per rail.
+    ...DECADES.map((d) => ({ id: "d" + d, title: "Años " + (d % 100), titleEn: "The " + (d % 100) + "s", query: row.query + " AND year:[" + d + " TO " + (d + 9) + "]" })),
+  ];
+  const done = await Promise.allSettled(asks.map((a) => docs(a.query, RAIL_SIZE, 1, a.sort)));
+  if (done.every((r) => r.status === "rejected")) throw done[0].reason;
+  const rails = [];
+  asks.forEach((a, i) => {
+    const items = done[i].status === "fulfilled" ? done[i].value.map((d) => compact(toItem(d, row.kind))) : [];
+    if (items.length) rails.push({ id: a.id, title: a.title, titleEn: a.titleEn, items });
+  });
+  const lead = done.find((r) => r.status === "fulfilled" && r.value.length);
+  // The carousel: the six most downloaded, with a short description.
+  const hero = lead ? lead.value.slice(0, 6).map((d) => { const t = toItem(d, row.kind); return compact(t, t.overview ? t.overview.slice(0, 140) : ""); }) : [];
+  return { hero, rails };
+}
+
+// "Mis direcciones": one rail per address row (or category), exactly the rows `home` builds, each with its own "Ver más" ref.
+async function loadMine() {
+  const rows = ownRows();
+  const done = await Promise.allSettled(
+    rows.map(async (r) => {
+      const found = await docs(await queryOf(r.sources), RAIL_SIZE, 1, NEWEST);
+      const title = r.title || (await titleOf(r.sources[0]));
+      return { id: r.key, title, titleEn: title, ref: r.key, items: (await cardsOf(found, r.sources)).map((c) => compact(c)) };
+    })
+  );
+  if (done.length && done.every((r) => r.status === "rejected")) throw done[0].reason;
+  return { hero: [], rails: done.filter((r) => r.status === "fulfilled" && r.value.items.length).map((r) => r.value) };
+}
+
+async function tabData(tab, fresh) {
+  if (tab === "list") return null; // read from kino.storage at render time, no network
+  if (fresh) tabCache.delete(tab);
+  if (!tabCache.has(tab)) tabCache.set(tab, tab === "mine" ? await loadMine() : await loadCollection(ROWS.find((r) => r.id === tab)));
+  return { tab, ...tabCache.get(tab) };
+}
+
+// What Kino does the moment a tab's answer lands: hide the skeleton the tap showed, show the tab's body again.
+const LOADED = [{ hide: "tabLoading" }, { show: "tabContent" }];
+async function tabPatch(tab, fresh) {
+  try {
+    return { state: { tab, data: await tabData(tab, fresh), error: false, slide: 0 }, ui: LOADED };
+  } catch (e) {
+    log("tab failed", tab, e.message);
+    return { state: { tab, data: null, error: true }, ui: LOADED };
+  }
+}
+
+// ---- "Mi lista": favourites kept in kino.storage (it survives closing the screen) ----------------------------------------
+const MAX_FAVS = 60;
+function favs() {
+  try {
+    const list = JSON.parse(kino.storage.get("favs") || "[]");
+    return Array.isArray(list) ? list.filter((c) => Array.isArray(c) && typeof c[0] === "string") : [];
+  } catch {
+    return [];
+  }
+}
+const saveFavs = (list) => kino.storage.set("favs", JSON.stringify(list.slice(0, MAX_FAVS)));
+
+// ---- Pieces of the tree ---------------------------------------------------------------------------------------------------
+const PAD = { compact: 12, expanded: 24 }; // per-size values: a phone gets 12 dp, a tablet or TV 24
+const GRID = { compact: 3, medium: 4, expanded: 6 };
+const HERO_H = { compact: 200, expanded: 240 };
+
+const iconButton = (key, icon, es, en, onPressed, extra = {}) => ({ type: "IconButton", key, icon, ...tw(es, en, "labelText"), onPressed, ...extra });
+
+// While something loads we draw its shape, never a blank: skeletons keep the page from jumping when data arrives.
+const railSkeleton = (n) => ({
+  type: "Column", key: "skel" + n, gap: 8,
+  children: [
+    { type: "Skeleton", shape: "line", width: 120 },
+    // `sizes` draws a node only in those window classes: 3 cards on a phone, 6 on a tablet or TV
+    { type: "Row", gap: 12, sizes: ["compact"], children: [1, 2, 3].map((i) => ({ type: "Skeleton", shape: "card", key: `sk${n}c${i}`, flex: 1 })) },
+    { type: "Row", gap: 12, sizes: ["medium", "expanded"], children: [1, 2, 3, 4, 5, 6].map((i) => ({ type: "Skeleton", shape: "card", key: `sk${n}w${i}`, flex: 1 })) },
+  ],
+});
+const tabSkeleton = (key, hidden) => ({
+  type: "Column", key, gap: 16, ...(hidden ? { hidden: true } : {}),
+  children: [{ type: "Skeleton", key: key + "Hero", shape: "block", height: HERO_H }, railSkeleton(key + 1), railSkeleton(key + 2), railSkeleton(key + 3)],
+});
+const gridSkeleton = (key, hidden) => ({
+  type: "Column", key, ...(hidden ? { hidden: true } : {}),
+  children: [{ type: "GridView", key: key + "Grid", columns: GRID, gap: 12, children: [0, 1, 2, 3, 4, 5].map((i) => ({ type: "Column", key: `${key}${i}`, gap: 8, children: [{ type: "Skeleton", shape: "block", height: 160 }, { type: "Skeleton", shape: "line", lines: 2 }] })) }],
+});
+
+// One carousel page: a heroCard with the two buttons every title needs (play it now / open its Kino page).
+const slide = (c) => {
+  const t = { id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3] };
+  return {
+    type: "heroCard", key: "slide-" + c[0], h: HERO_H, title: c[1],
+    text: [c[2], c[5]].filter(Boolean).join(" · ") || undefined,
+    image: card(c).poster,
+    buttons: [
+      { type: "ElevatedButton", key: "watch-" + c[0], icon: "play", ...tw("Ver ahora", "Watch now", "labelText"), onPressed: { go: { play: goTitle(t) } } },
+      { type: "TextButton", key: "info-" + c[0], ...tw("Más info", "More info", "labelText"), onPressed: { go: { title: goTitle(t) } } },
+    ],
+  };
+};
+
+// The carousel autoplays (6 s) and reports the page it settled on, so the "Mi lista" button below knows which title it is for.
+function heroNode(hero, state) {
+  const at = Math.min(Math.max(Number(state.slide) || 0, 0), hero.length - 1);
+  const inList = favs().some((f) => f[0] === hero[at][0]);
+  const carousel = hero.length === 1 ? slide(hero[0]) : { type: "PageView", key: "hero" + hero.length, autoPlayMs: 6000, onPageChanged: "slide", children: hero.map(slide) };
+  return { type: "Column", key: "heroBox", gap: 4, children: [
+    carousel,
+    { type: "Row", key: "heroActions", mainAxisAlignment: "end", children: [
+      { type: "TextButton", key: "fav", icon: inList ? "check" : "add", ...(inList ? tw("En Mi lista", "In My list", "labelText") : tw("Añadir a Mi lista", "Add to My list", "labelText")), onPressed: { event: "fav", arg: hero[at][0] } },
+    ] },
+  ] };
+}
+
+const rail = (r) => ({ type: "titleRail", key: "rail-" + String(r.id).replace(/[^A-Za-z0-9_-]/g, "_"), title: r.title, titleEn: r.titleEn || r.title, ...(r.ref ? { ref: r.ref } : {}), items: r.items.map(card) });
+
+// A friendly error with a way out: the person is never left on a dead end.
+const failure = (key, retryEvent, retryArg) => ({
+  type: "Column", key, gap: 12, crossAxisAlignment: "center", padding: 16,
+  children: [
+    { type: "errorState", key: key + "State", icon: "warning", ...tw("No pudimos cargar", "We could not load this", "title"), ...tw("archive.org no respondió. Revisa tu conexión e inténtalo otra vez.", "archive.org did not answer. Check your connection and try again.") },
+    { type: "ElevatedButton", key: key + "Retry", icon: "refresh", ...tw("Reintentar", "Try again", "labelText"), onPressed: { event: retryEvent, ...(retryArg ? { arg: retryArg } : {}) } },
+  ],
+});
+
+const emptyTile = (key, icon, es, en, textEs, textEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(textEs, textEn) });
+
+// The body of the current tab.
+function tabBody(state, tab) {
+  if (tab === "list") {
+    const mine = favs();
+    if (!mine.length) return emptyTile("emptyList", "heart", "Tu lista está vacía", "Your list is empty", "En el carrusel de cada pestaña pulsa «Añadir a Mi lista».", "In any tab's carousel press “Add to My list”.");
+    // A ListTile per title (not a titleGrid) so each row can carry its own "quitar" button next to the tap that opens the title.
+    // A Row per title: the ListTile opens the title (it takes the room), the button beside it removes it (a ListTile's own
+    // `trailing` may only be an icon, a picture or a text, never a button).
+    return { type: "Column", key: "favList", gap: 4, children: mine.map((c) => ({
+      type: "Row", key: "favRow-" + c[0], crossAxisAlignment: "center", children: [
+        { type: "ListTile", key: "fav-" + c[0], flex: 1, title: c[1], subtitle: c[2] || undefined,
+          leading: { type: "Image", key: "favImg-" + c[0], url: card(c).poster, width: 48, aspect: "2:3", alt: c[1] },
+          onTap: { go: { title: goTitle({ id: c[0], ref: c[4] || c[0], title: c[1], kind: c[3] }) } } },
+        iconButton("unfav-" + c[0], "delete", "Quitar de Mi lista", "Remove from My list", { event: "unfav", arg: c[0] }),
+      ] })) };
+  }
+  if (state.error) return failure("tabError", "retry");
+  const data = state.data && state.data.tab === tab ? state.data : null;
+  if (!data) return tabSkeleton("tabWait");
+  const body = [];
+  if (data.hero.length) body.push(heroNode(data.hero, state));
+  for (const r of data.rails) body.push(rail(r));
+  if (!data.rails.length) body.push(emptyTile("emptyTab", "info", "Nada por aquí", "Nothing here", "Esta pestaña no tiene títulos todavía.", "This tab has no titles yet."));
+  // "Ver todo": the whole collection in a grid you can sort, filter by decade and keep loading (the `all` route below).
+  if (tab !== "mine") body.push({ type: "Row", key: "seeAll", mainAxisAlignment: "end", children: [{ type: "ElevatedButton", key: "seeAllBtn", icon: "arrow_forward", ...tw("Ver todo", "See all", "labelText"), onPressed: { event: "all", arg: tab } }] });
+  return { type: "Column", key: "tabBody-" + tab, gap: 16, children: body };
+}
+
+// ---- Search: the bar's own field swaps in for the title, results replace the tabs --------------------------------------
+// Local `ui` operations run at once, with no round trip: they hide and show nodes by key.
+// (at most 8 per action: `browse` wraps the tabs and their body, so one hide covers both)
+const searchOpenOps = (tv) => [{ hide: "brand" }, { hide: "searchButton" }, ...(tv ? [{ hide: "tabs" }] : []), { hide: "browse" }, { show: "closeSearch" }, { show: "q" }, { show: "found" }, { focus: "q" }];
+const searchCloseOps = (tv) => [{ hide: "closeSearch" }, { hide: "q" }, { clear: "q" }, { hide: "found" }, { show: "brand" }, { show: "searchButton" }, ...(tv ? [{ show: "tabs" }] : []), { show: "browse" }];
+// A search submitted: draw skeletons at once, the answer swaps the results in.
+const SEARCHING = { ui: [{ show: "searchLoading" }, { hide: "foundBody" }], event: "search" };
+const SEARCHED = [{ hide: "searchLoading" }, { show: "foundBody" }];
+
+function foundBody(state) {
+  if (state.searchError) return failure("searchError", "search", state.searchQ);
+  if (!Array.isArray(state.found)) return { type: "Text", key: "searchHint", color: "muted", padding: 16, ...tw("Escribe un título y pulsa buscar.", "Type a title and press search.") };
+  if (!state.found.length) return emptyTile("noResults", "search", "Sin resultados", "No results", "Prueba con otro título o con el nombre original.", "Try another title or the original name.");
+  return { type: "titleGrid", key: "foundGrid", columns: GRID, items: state.found.map(card) }; // a tap opens the title page in Kino
+}
+
+// ---- The main view: tabs + carousel + rails ----------------------------------------------------------------------------
+function mainView(c) {
+  const state = c.state || {};
+  const tv = c.device === "tv";
+  const tabs = screenTabs();
+  const tab = tabs.includes(state.tab) ? state.tab : tabs[0];
+  const tabBar = { type: "TabBar", key: "tabs", divider: false, value: tab, tabs: tabs.map((t) => ({ value: t, ...tw(TAB_NAMES[t][0], TAB_NAMES[t][1], "label") })),
+    // A tap shows the skeleton at once (local ops) and asks for the tab's data.
+    onChanged: { ui: [{ show: "tabLoading" }, { hide: "tabContent" }], event: "tab" } };
+  const open = { ui: searchOpenOps(tv), event: "searchOpened" };
+  const close = { ui: searchCloseOps(tv), event: "searchClosed" };
+  // ONE compact bar: `mergeWithKinoBar` fuses it with Kino's own title bar, `dense` trims its height.
+  const appBar = {
+    type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false,
+    leading: iconButton("close", "close", "Cerrar", "Close", { go: { close: true } }), // the person's way out is always the leading
+    title: { type: "Row", key: "titleRow", gap: tv ? 24 : 8, crossAxisAlignment: "center", children: [
+      { ...iconButton("closeSearch", "arrow_back", "Cerrar búsqueda", "Close search", close), hidden: true },
+      { type: "Text", key: "brand", style: "h4", maxLines: 1, text: "Internet Archive" },
+      ...(tv ? [tabBar] : []), // on a TV the tabs live in the bar: one row for the D-pad
+      { type: "TextField", key: "q", hidden: true, flex: 1, kind: "search", maxLength: 200, ...tw("Buscar en Internet Archive", "Search Internet Archive", "hintText"),
+        onSubmitted: SEARCHING, trailingIcon: "search", ...tw("Buscar", "Search", "trailingLabel"), onTrailingTap: SEARCHING },
+    ] },
+    actions: [
+      iconButton("searchButton", "search", "Buscar", "Search", open),
+      iconButton("settingsButton", "settings", "Ajustes", "Settings", "openSettings"),
+    ],
+  };
+  return {
+    type: "Scaffold",
+    ...(state.searching ? { onBack: close } : {}), // Back closes the search first, then the screen
+    appBar,
+    body: { type: "Column", key: "page", children: [
+      { type: "Column", key: "browse", flex: 1, children: [
+        ...(tv ? [] : [{ type: "Column", key: "tabsRow", padding: { compact: 0, expanded: 24 }, children: [tabBar] }]),
+        // The tab's body: ONE scroll with a fixed key (the root `padding` goes on the scroll itself: fewer levels, and a tree
+        // may be at most 10 deep).
+        { type: "SingleChildScrollView", key: "tabContent", flex: 1, padding: PAD, children: [tabBody(state, tab)] },
+        { type: "Column", key: "tabLoading", hidden: true, flex: 1, padding: PAD, children: [tabSkeleton("tabSkel")] },
+      ] },
+      // Search results: hidden until the search opens.
+      { type: "SingleChildScrollView", key: "found", hidden: true, flex: 1, padding: PAD, children: [
+        gridSkeleton("searchLoading", true),
+        { type: "Column", key: "foundBody", children: [foundBody(state)] },
+      ] },
+    ] },
+  };
+}
+
+// ---- Route "all": a grid of the whole collection with filters and "load more" -------------------------------------------
+const SORTS = { downloads: "downloads desc", recent: NEWEST, title: "titleSorter asc" };
+const GRID_PAGE = 30;
+const GRID_MAX = 150; // titles live in the state (64 KB): stop here
+async function gridPage(tab, sort, decade, page) {
+  const row = ROWS.find((r) => r.id === tab);
+  const query = row.query + (decade !== "all" ? " AND year:[" + decade + " TO " + (Number(decade) + 9) + "]" : "");
+  const found = await docs(query, GRID_PAGE, page, SORTS[sort]);
+  return { items: found.map((d) => compact(toItem(d, row.kind))), more: found.length === GRID_PAGE };
+}
+
+function allView(c) {
+  const g = (c.state || {}).grid;
+  const row = ROWS.find((r) => r.id === (c.route.params || {}).tab) || ROWS[0];
+  const names = TAB_NAMES[row.id];
+  const chip = (key, options, value) => ({ type: "Chips", key, value, options, onChanged: { ui: [{ show: "gridLoading" }, { hide: "gridBody" }], event: "filter", arg: key } });
+  const back = iconButton("back", "arrow_back", "Volver", "Back", "back");
+  return {
+    type: "Scaffold",
+    appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: back, ...tw(names[0], names[1], "title") },
+    body: { type: "SingleChildScrollView", key: "all-" + row.id, padding: PAD, gap: 12, children: [
+      chip("sort", [{ value: "downloads", ...tw("Más vistos", "Most watched", "label") }, { value: "recent", ...tw("Recientes", "Recent", "label") }, { value: "title", ...tw("Título", "Title", "label") }], g ? g.sort : "downloads"),
+      chip("decade", [{ value: "all", ...tw("Todas", "All", "label") }, ...[1930, 1940, 1950, 1960].map((d) => ({ value: String(d), ...tw(d + "s", d + "s", "label") }))], g ? g.decade : "all"),
+      gridSkeleton("gridLoading", true),
+      { type: "Column", key: "gridBody", children: [
+        !g ? gridSkeleton("gridWait") : g.error ? failure("gridError", "filter", "retry") :
+          g.items.length ? { type: "titleGrid", key: "grid", columns: GRID, items: g.items.map(card), onEndReached: { event: "more" }, done: !g.more } :
+            emptyTile("gridEmpty", "search", "Nada con ese filtro", "Nothing with that filter", "Prueba otra década.", "Try another decade."),
+      ] },
+    ] },
+  };
+}
+
+// ---- Route "settings": Kino's own settings form for this plugin, inside the screen --------------------------------------
+function settingsView() {
+  return {
+    type: "Scaffold",
+    appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: iconButton("back", "arrow_back", "Volver", "Back", "back"), ...tw("Ajustes", "Settings", "title") },
+    body: { type: "SingleChildScrollView", key: "settings-page", padding: PAD, gap: 12, children: [
+      { type: "Text", key: "settingsHint", color: "muted", ...tw("Agrega colecciones o búsquedas de archive.org: aparecen en la pestaña «Mis direcciones».", "Add archive.org collections or searches: they show in the “My addresses” tab.") },
+      { type: "settings", key: "form" },
+    ] },
+  };
+}
+
+export async function screen(c) {
+  const ctx = c && typeof c === "object" ? c : {};
+  const name = ctx.route && ctx.route.name;
+  if (name === "settings") return settingsView();
+  if (name === "all") return allView(ctx);
+  return mainView(ctx);
+}
+
+// ---- Events --------------------------------------------------------------------------------------------------------------
+const compactFound = (items) => items.slice(0, 60).map((c) => compact(c));
+
+export async function screenEvent(ev) {
+  const e = ev && typeof ev === "object" ? ev : {};
+  const state = e.state || {};
+  const tabs = screenTabs();
+  switch (e.name) {
+    case "open": // the reserved first call: load what the first tab shows
+      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0]);
+    case "tab":
+      return tabs.includes(e.value) ? tabPatch(e.value) : null;
+    case "retry":
+      return tabPatch(tabs.includes(state.tab) ? state.tab : tabs[0], true);
+    case "slide": // the carousel settled on another page
+      return { state: { slide: Number(e.value) || 0 } };
+    case "fav":
+    case "unfav": {
+      const list = favs();
+      const has = list.some((f) => f[0] === e.arg);
+      const hero = state.data && Array.isArray(state.data.hero) ? state.data.hero : [];
+      const item = hero.find((c) => c[0] === e.arg);
+      if (e.name === "unfav" || has) saveFavs(list.filter((f) => f[0] !== e.arg));
+      else if (item) saveFavs([item.slice(0, 5), ...list]);
+      // Any state change re-draws the screen, which reads the list from storage again.
+      return { state: { favs: (Number(state.favs) || 0) + 1 }, toast: has || e.name === "unfav" ? { text: "Quitado de Mi lista", textEn: "Removed from My list" } : { text: "Añadido a Mi lista", textEn: "Added to My list" } };
+    }
+    case "searchOpened":
+      return { state: { searching: true } };
+    case "searchClosed":
+      return { state: { searching: false, found: null, searchQ: null, searchError: false } };
+    case "search": {
+      const text = String(e.arg || e.value || (state.inputs && state.inputs.q) || "").trim();
+      if (!text) return { toast: { text: "Escribe qué buscar", textEn: "Type what to look for" }, ui: SEARCHED };
+      try {
+        // The very same search Kino's own search uses (`search` above), so both always agree.
+        const found = await search({ q: text });
+        return { state: { found: compactFound(found), searchQ: text, searchError: false }, ui: SEARCHED };
+      } catch (err) {
+        log("screen search failed", err.message);
+        return { state: { found: null, searchQ: text, searchError: true }, ui: SEARCHED };
+      }
+    }
+    case "all": {
+      const tab = ROWS.some((r) => r.id === e.arg) ? e.arg : ROWS[0].id;
+      let grid;
+      try {
+        const first = await gridPage(tab, "downloads", "all", 1);
+        grid = { tab, sort: "downloads", decade: "all", items: first.items, page: 1, more: first.more };
+      } catch (err) {
+        return { toast: { text: "No pudimos cargar la lista", textEn: "We could not load the list", role: "error" } };
+      }
+      return { state: { grid }, route: { push: "all", params: { tab } } };
+    }
+    case "filter": {
+      const g = state.grid || {};
+      // `arg` is the chip that changed (its new value is `value`); "retry" repeats the current filter.
+      const next = { tab: (e.route && e.route.params && e.route.params.tab) || g.tab || ROWS[0].id, sort: g.sort || "downloads", decade: g.decade || "all" };
+      if (e.arg === "sort" || e.arg === "decade") next[e.arg] = String(e.value);
+      try {
+        const first = await gridPage(next.tab, next.sort, next.decade, 1);
+        return { state: { grid: { ...next, items: first.items, page: 1, more: first.more } }, ui: [{ hide: "gridLoading" }, { show: "gridBody" }] };
+      } catch (err) {
+        log("grid failed", err.message);
+        return { state: { grid: { ...next, items: [], page: 1, more: false, error: true } }, ui: [{ hide: "gridLoading" }, { show: "gridBody" }] };
+      }
+    }
+    case "more": {
+      const g = state.grid;
+      if (!g || !g.more || g.items.length >= GRID_MAX) return { state: { grid: { ...g, more: false } } };
+      try {
+        const next = await gridPage(g.tab, g.sort, g.decade, g.page + 1);
+        const items = g.items.concat(next.items.filter((c) => !g.items.some((x) => x[0] === c[0])));
+        return { state: { grid: { ...g, items, page: g.page + 1, more: next.more && items.length < GRID_MAX } } };
+      } catch (err) {
+        log("more failed", err.message);
+        return { state: { grid: { ...g, more: false } } };
+      }
+    }
+    case "openSettings":
+      return { route: { push: "settings" } };
+    case "back":
+      return { route: { pop: true } };
+    default:
+      return null;
+  }
+}
+
+// ---- Home-screen widget (apiVersion 35): a few titles for Kino's widget on the phone -------------------------------------
+export async function widget() {
+  const found = await docs(FILMS, 6);
+  return {
+    title: "Internet Archive",
+    items: found.map((d) => {
+      const t = toItem(d, "movie");
+      return { title: t.title.slice(0, 60), ...(t.year ? { subtitle: t.year.slice(0, 60) } : {}), image: t.poster, ref: t.ref, kind: "movie" };
+    }),
+  };
+}

@@ -44,12 +44,12 @@ const BUILT_IN = ["films", "tv", "cartoons"];
 /** What the three built-in rows need, so a Home run has no empty row for the checker to drop. */
 const builtIns = { feature_films: [doc("f1", "Film")], classic_tv: [doc("t1", "TV")], animationandcartoons: [doc("c1", "Cartoon")] };
 
-test("the manifest declares six address slots, each with an optional category, at apiVersion 3, and Kino accepts it", async () => {
+test("the manifest declares six address slots, each with an optional category, and Kino accepts it", async () => {
   const r = await validate(root);
   assert.deepEqual(r.problems, []);
   const m = JSON.parse(readFileSync(join(root, "kino-plugin.json"), "utf8"));
-  // apiVersion 3 so Kino 0.9.43 (which knows no list settings) installs it; download is apiVersion 2.
-  assert.equal(m.apiVersion, 3);
+  // The screen (1.5.0) raised apiVersion from 3 to 37; the settings are still twelve plain url/text ones, no list.
+  assert.equal(m.apiVersion, 37);
   assert.ok(m.capabilities.includes("download"));
   const expected = [];
   for (let i = 1; i <= 6; i++) expected.push(["url" + i, "url", false], ["cat" + i, "text", false]);

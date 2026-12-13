@@ -13,6 +13,8 @@ for plugin authors: one manifest, one JavaScript file, no build step.
 | `browse` | "Ver más" on a Home row: the same query as the row, 50 titles per page, the page number as the cursor (`"2"`, `"3"`, …). |
 | `episodes` | The video files of an item, in natural order. Files named `S01E02` get that season and number; otherwise they are numbered 1, 2, 3 in order. |
 | `resolve` | The file to play: the item's own mp4/m4v/webm, or the best mp4 archive.org derived from the original (`.avi`, `.mpg`, `.mkv`, `.divx`...). Sibling `.vtt`/`.srt` files become subtitles. |
+| `screen` | The plugin's own screen, see [The screen](#the-screen) below. |
+| `homeWidget` | `widget()` gives Kino's home-screen widget (phones) six of the most downloaded films. |
 | `download` | Declarative, no code: Kino offers the titles for offline viewing on phones and saves what `resolve` returns. That is always one progressive file (mp4, m4v or webm, with its `mime`), never an HLS/DASH manifest, so every title that plays can be downloaded. Installing or updating to a version with it shows "Puede descargar videos para verlos sin conexión". |
 
 Two things it does not try to be clever about, so do not copy them as intended behavior:
@@ -20,6 +22,29 @@ an item found inside a collection or in the built-in rows that bundles several f
 a single `movie`, and `resolve` plays its first video in natural name order (put its own address in
 Configurar to get one card per video); and episodes numbered `S01E00` (a pilot, a special)
 are dropped by Kino, whose episode numbers start at 1.
+
+## The screen
+
+Since 1.5.0 the plugin also has a screen of its own: press *Internet Archive* in Kino's menu. It is the example to copy for
+a plugin with a mini-app (the code is the second half of `plugin.js`, commented for learning; guide: [GUIDE.md section 13](GUIDE.md), components: [ui.md](ui.md)).
+
+- **One compact bar** (`AppBar` with `mergeWithKinoBar` and `dense`): the name, a search button (the field takes the bar's place;
+  it calls the same `search` as Kino's own search and draws a `titleGrid`), Ajustes and a close button.
+- **Tabs** (`TabBar`): *Películas*, *TV clásica* and *Animación* (the same three collections as `home`), *Mis direcciones* (only
+  if the person filled addresses in Configurar) and *Mi lista*. On a TV the tabs move into the bar.
+- **Each collection tab**: a carousel (`PageView` of `heroCard`, autoplay 6 s, *Ver ahora* plays through `resolve`, *Más info* opens
+  the title in Kino), then `titleRail` rows (most watched, recently added, the 30s, 40s and 50s) and *Ver todo*.
+- **Ver todo** is a route (`route push`): a `titleGrid` with `Chips` to sort (most watched, recent, title) and to pick a decade,
+  and *load more* (`onEndReached`).
+- **Mi lista**: favourites kept in `kino.storage`, added from the carousel and removed from the list.
+- **Ajustes**: Kino's own settings form (`settings` node) inside the screen.
+- Skeletons while loading (shown at once with local `ui` operations), a friendly error with *Reintentar*, every text in
+  Spanish and English (`text`/`textEn`), and sizes that adapt to phone, tablet and TV.
+- Not done on purpose: a "continue watching" row (Kino's own Home already has it, and a plugin never learns the playback position;
+  `kino.progress` is for items Kino does not play) and a quality setting (`resolve` already picks the best mp4).
+
+Because of the screen the manifest is now apiVersion 37 (Kino 0.9.96 or later). `node sdk/run.mjs . screen`, `node sdk/run.mjs . screenEvent open`
+and `node --test test/*.test.mjs` run it on your computer.
 
 ## Your own addresses (Configurar)
 
@@ -40,8 +65,8 @@ inside the addresses is also searched (by every title asked, in one request), an
 archive.org, or not one of the three forms above, is ignored: the plugin only ever talks to
 archive.org. With no addresses the plugin behaves exactly as before.
 
-These are twelve plain settings (`url1`/`cat1` ... `url6`/`cat6`), so the manifest stays at apiVersion 3 and installs
-on every Kino from 0.9.43 on. Versions 1.3.0 to 1.4.1 used one `list` setting (`sources`, apiVersion 4) that Kino
+These are twelve plain settings (`url1`/`cat1` ... `url6`/`cat6`). Up to 1.4.2 the manifest stayed at apiVersion 3 and installed
+on every Kino from 0.9.43 on; the screen (1.5.0) needs apiVersion 37, so it needs Kino 0.9.96. Versions 1.3.0 to 1.4.1 used one `list` setting (`sources`, apiVersion 4) that Kino
 0.9.43 could not install; addresses saved in that list are not carried over and have to be typed again.
 
 ## Hosts, and why `*.archive.org`
