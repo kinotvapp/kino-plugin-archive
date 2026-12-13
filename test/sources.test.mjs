@@ -40,6 +40,7 @@ async function run(fn, args, config, fetchImpl) {
   return r.output;
 }
 
+const PLAYABLE_Q = 'mediatype:(movies) AND format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const BUILT_IN = ["films", "tv", "cartoons"];
 /** What the three built-in rows need, so a Home run has no empty row for the checker to drop. */
 const builtIns = { feature_films: [doc("f1", "Film")], classic_tv: [doc("t1", "TV")], animationandcartoons: [doc("c1", "Cartoon")] };
@@ -296,7 +297,8 @@ test("without an original title a search asks exactly what it always did", async
   const { fetchImpl, asked } = archive({ answers: { "collection:(feature_films)": [doy("f1", "Casablanca", "1942")], "collection:(classic_tv)": [doy("t1", "Casablanca", "1955")] } });
   const out = await run("search", [searchOf({ q: "Casablanca" })], {}, fetchImpl);
   assert.deepEqual(out.items.map((i) => [i.id, i.kind]), [["f1", "movie"], ["t1", "series"]]);
-  assert.deepEqual(searches(asked), ["title:(Casablanca) AND collection:(feature_films) AND mediatype:(movies)", "title:(Casablanca) AND collection:(classic_tv) AND mediatype:(movies)"]);
+  // Since 1.5.1 every list asks only for items that hold a playable video format (see PLAYABLE in plugin.js).
+  assert.deepEqual(searches(asked), ["title:(Casablanca) AND collection:(feature_films) AND " + PLAYABLE_Q, "title:(Casablanca) AND collection:(classic_tv) AND " + PLAYABLE_Q]);
 });
 
 test("the person's addresses are searched by every title in one request", async () => {

@@ -212,6 +212,20 @@ test("when archive.org is down the screen says so kindly and offers Reintentar, 
   assert.ok(has(sr.tree, /Reintentar/), "/Reintentar/");
 });
 
+test("every list asks archive.org only for items with a playable video, so Ver ahora never lands on a video-less item", async () => {
+  const t = await setup();
+  const opened = await t.send("open");
+  await t.send("all", { arg: "tv", state: state() });
+  await t.send("search", { arg: "metropolis", state: state() });
+  await t.plugin.widget();
+  const queries = t.asked.map((u) => new URL(u).searchParams.get("q"));
+  assert.ok(queries.length >= 9);
+  for (const q of queries) assert.ok(q.includes('format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")') && q.includes("mediatype:(movies)"), q);
+  // and the rows are poster cards (small on a phone), with no wide backdrop in their items
+  const r = await t.draw({ state: state(opened.answer.state) });
+  for (const row of ofType(r.tree, "titleRail")) assert.ok(row.items.every((i) => !i.backdrop));
+});
+
 test("widget gives Kino's home-screen widget six titles", async () => {
   const t = await setup();
   const w = await t.plugin.widget();

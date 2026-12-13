@@ -9,9 +9,14 @@ const PLAYABLE_EXT = /\.(mp4|m4v|webm)$/i;
 const SUBTITLE_EXT = /\.(vtt|srt)$/i;
 // Preferred playable files, best first (archive.org's "format" field, lowercased).
 const FORMAT_RANK = ["h.264", "h.264 hd", "mpeg4", "512kb mpeg4"];
-const FILMS = "collection:(feature_films) AND mediatype:(movies)";
-const TV = "collection:(classic_tv) AND mediatype:(movies)";
-const CARTOONS = "collection:(animationandcartoons) AND mediatype:(movies)";
+// Only items that have a video `resolve` can play. mediatype:movies alone is not enough: some items (removed or "dark" ones) keep
+// the movies mediatype but hold no video file, and "Ver ahora" on them fails with "este item no tiene video". `format` is archive.org's
+// own list of the file formats an item holds, so asking for the playable ones leaves those items out of every list.
+const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
+const MOVIES = "mediatype:(movies) AND " + PLAYABLE;
+const FILMS = "collection:(feature_films) AND " + MOVIES;
+const TV = "collection:(classic_tv) AND " + MOVIES;
+const CARTOONS = "collection:(animationandcartoons) AND " + MOVIES;
 
 // kino.log never breaks what it reports on: in Kino 0.9.43 release builds a call to it threw (an R8 rename),
 // which would turn one failed row or title into a failed Home or search.
@@ -108,9 +113,9 @@ function sources() {
 // Asked once per address for as long as the runtime lives.
 const scopes = new Map();
 async function scopeInfo(source) {
-  if (source.kind === "search") return { query: "(" + source.query + ") AND mediatype:(movies)", item: false };
+  if (source.kind === "search") return { query: "(" + source.query + ") AND " + MOVIES, item: false };
   if (!scopes.has(source.key)) {
-    const collection = "collection:(" + source.id + ") AND mediatype:(movies)";
+    const collection = "collection:(" + source.id + ") AND " + MOVIES;
     const inside = await docs(collection, 1);
     scopes.set(source.key, inside.length ? { query: collection, item: false } : { query: "identifier:(" + source.id + ") AND mediatype:(movies)", item: true });
   }
@@ -661,7 +666,8 @@ function heroNode(hero, state) {
   ] };
 }
 
-const rail = (r) => ({ type: "titleRail", key: "rail-" + String(r.id).replace(/[^A-Za-z0-9_-]/g, "_"), title: r.title, titleEn: r.titleEn || r.title, ...(r.ref ? { ref: r.ref } : {}), items: r.items.map(card) });
+// `size` small: ordinary poster cards (medium ones are huge for archive.org's landscape thumbnails); no `backdrop` on rail items, it is the carousel's.
+const rail = (r) => ({ type: "titleRail", size: { compact: "small", medium: "medium", expanded: "medium" }, key: "rail-" + String(r.id).replace(/[^A-Za-z0-9_-]/g, "_"), title: r.title, titleEn: r.titleEn || r.title, ...(r.ref ? { ref: r.ref } : {}), items: r.items.map(card) });
 
 // A friendly error with a way out: the person is never left on a dead end.
 const failure = (key, retryEvent, retryArg) => ({
