@@ -284,6 +284,12 @@ test("the manifest's screen.every is read as a root's every: dropped and said, n
   assert.deepEqual(checkScreenTimers(odd.manifest.screen.every).dropped, ["screen: every is not a timer or a list of timers, dropped"]);
 });
 
+test("a timer's steady passes through when true; a non-boolean is said and ignored", () => {
+  assert.deepEqual(checkScreenTimers({ ms: 1000, event: "t", steady: true }), { every: [{ ms: 1000, event: "t", steady: true }], dropped: [] });
+  assert.deepEqual(checkScreenTimers({ ms: 1000, event: "t", steady: false }), { every: [{ ms: 1000, event: "t" }], dropped: [] });
+  assert.deepEqual(checkScreenTimers({ ms: 1000, event: "t", steady: "yes" }), { every: [{ ms: 1000, event: "t" }], dropped: ['screen: every timer 0 steady "yes" is not true or false, ignored'] });
+});
+
 test("a rail or grid drawn all at once keeps its flat cap for load more too", () => {
   const item = { id: "a", ref: "r", title: "T", kind: "movie" };
   const flat = checkScreenTree({ type: "scroll", children: [{ type: "titleGrid", items: [item], onEndReached: { event: "more" } }] });
