@@ -9362,7 +9362,7 @@ normal APK you build and distribute yourself. Complete public references, each a
 
 ### Video codec apps
 
-A codec app may also decode **video** (8-bit 4:2:0, up to 1920x1088): list `video/*` MIME types in the service's `META_MIME_TYPES` and implement `IExternalCodec.openVideo`. Kino only calls it on apps that list a `video/*` type. The app decodes into frames it holds (at most `MAX_HELD_FRAMES`), tells Kino each frame's time from `dequeueFrame`, and draws **only** when Kino calls `renderFrame(timeUs, targetUptimeNanos)`: it posts the frame into the `Surface` Kino lent it from its own thread so it completes at the target, and `dropFrame` frees a frame unseen. [kinotvapp/kino-codec-video](https://github.com/kinotvapp/kino-codec-video) is the reference, and its wire contract documents the Video section in full.
+A codec app may also decode **video** (8-bit 4:2:0, up to 1920x1088): list `video/*` MIME types in the service's `META_MIME_TYPES` and implement `IExternalCodec.openVideo`. Kino only calls it on apps that list a `video/*` type. The app decodes into frames it holds (at most `MAX_HELD_FRAMES`), tells Kino each frame's time from `dequeueFrame`, and draws **only** when Kino calls `renderFrame(timeUs, targetUptimeNanos)`: it posts the frame into the `Surface` Kino lent it from its own thread so it completes at the target, and `dropFrame` frees a frame unseen. [kinotvapp/kino-codec-video](https://github.com/kinotvapp/kino-codec-video) is the reference (VC-1 `video/wvc1`, MPEG-2 `video/mpeg2` and MPEG-4 Part 2 `video/mp4v-es` through FFmpeg and its own JNI, drawing as YV12); the full semantics are in the Video section of [`contract/PROTOCOL.md`](https://github.com/kinotvapp/kino-codec-video/blob/main/contract/PROTOCOL.md).
 
 FFmpeg is LGPL: a codec app that links it statically into an APK it distributes must let people relink it (ship the object files or build it as shared libraries, and include the LGPL text), as the public codec packs do.
 
@@ -9390,7 +9390,7 @@ FFmpeg is LGPL: a codec app that links it statically into an APK it distributes 
   a format (category "Códecs").
 - Only the package declared by an **active** `codec` plugin **in the active profile** is ever bound. The codec app's service
   declares `CodecWire.ACTION_CODEC` and `CodecWire.META_MIME_TYPES`, as described in
-  [`contract/PROTOCOL.md`](https://github.com/kinotvapp/kino-codec-audio/blob/main/contract/PROTOCOL.md) in kinotvapp/kino-codec-audio, which is the wire-level reference, next to the AIDL to copy.
+  [`contract/PROTOCOL.md`](https://github.com/kinotvapp/kino-codec-video/blob/main/contract/PROTOCOL.md) in kinotvapp/kino-codec-video, which is the wire-level reference, next to the AIDL to copy.
 
 ### What the person sees
 
