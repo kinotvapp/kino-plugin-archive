@@ -295,6 +295,8 @@ test("the home-screen invitation: once on a phone, never on a TV, yes pins, no o
   assert.deepEqual(phone.dropped, []);
   assert.equal(find(phone.tree, (n) => n.key === "pin").length, 1, "the card shows once");
   assert.ok(has(phone.tree, /Agrega Internet Archive a tu pantalla de inicio/));
+  const order = JSON.stringify(phone.tree);
+  assert.ok(order.indexOf('"key":"pin"') < order.indexOf('"key":"homeRows"') && order.indexOf('"key":"pin"') < order.search(/"key":"hero/), "the card comes before the carousel and the rows");
   assert.equal(find((await t.draw({ state: st, device: "tv" })).tree, (n) => n.key === "pin").length, 0, "never on a TV");
   const yes = await t.send("pinYes", { state: st });
   assert.deepEqual(yes.dropped, []);

@@ -822,9 +822,11 @@ function pageNodes(state, tab, L) {
   const data = state.data && state.data.tab === tab ? state.data : null;
   if (!data) return [heroSkeleton("heroSkeleton"), rows([railSkeleton(1), railSkeleton(2)]), end];
   const out = [];
+  // The invitation goes first. Immersive: the carousel runs under the status bar and the floating controls, so a spacer keeps the card clear of them.
+  const pin = askPin(L);
+  if (pin) out.push(...(L.immersive ? [gapTop] : []), pinInvite(side));
   if (data.hero.length) out.push(...heroNode(data.hero, state, L));
-  else out.push(gapTop);
-  if (askPin(L)) out.push(pinInvite(side));
+  else if (!pin) out.push(gapTop);
   const body = [];
   if (data.top.length === 10) body.push(top10Node(data.top)); // a Top 10 needs ten
   data.rails.forEach((r, i) => {

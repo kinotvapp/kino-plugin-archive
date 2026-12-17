@@ -1,7 +1,7 @@
 {
   "id": "archive-org",
   "name": "Internet Archive",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "apiVersion": 37,
   "entry": "plugin.js",
   "description": "Películas de dominio público y televisión clásica de archive.org",
