@@ -783,6 +783,23 @@ const failure = (key, retryEvent, retryArg) => ({
 const emptyTile = (key, icon, es, en, textEs, textEn) => ({ type: "emptyState", key, icon, ...tw(es, en, "title"), ...tw(textEs, textEn) });
 
 // The page of the current section: [carousel (or the room the floating controls need), the rows in a padded Column].
+// Once, on a phone: invite the person to pin the plugin to Android's home screen (go.addShortcut; the launcher confirms).
+const askPin = (L) => !L.tv && (() => { try { return !kino.storage.get("pin1"); } catch { return false; } })();
+// flat on purpose (a Column, no Card): the node depth limit is 10
+const pinInvite = (side) => ({ type: "Column", key: "pinWrap", padding: { ...side, top: 16, bottom: 8 }, crossAxisAlignment: "stretch", children: [
+  { type: "Column", key: "pin", background: "surfaceVariant", radius: "large", padding: 16, gap: 12, children: [
+    { type: "Row", key: "pinRow", crossAxisAlignment: "center", gap: 12, children: [
+      { type: "CircleAvatar", key: "pinAv", radius: 20, text: "IA" },
+      { type: "Text", key: "pinHead", style: "p", bold: true, flex: 1, ...tw("Agrega Internet Archive a tu pantalla de inicio", "Add Internet Archive to your home screen") },
+    ] },
+    { type: "Text", key: "pinSub", style: "caption", color: "muted", ...tw("Ábrelo de un toque, sin buscarlo en Kino.", "Open it with one tap, without looking for it in Kino.") },
+    { type: "Row", key: "pinBtns", fill: true, justify: "end", gap: 8, children: [
+      { type: "TextButton", key: "pinNo", ...tw("Ahora no", "Not now", "labelText"), onPressed: { event: "pinNo" } },
+      { type: "Button", variant: "primary", key: "pinYes", icon: "add", ...tw("Agregar", "Add", "labelText"), onPressed: { event: "pinYes" } },
+    ] },
+  ] },
+] });
+
 function pageNodes(state, tab, L) {
   const side = { top: 0, bottom: 0, start: sp(16 + L.left), end: sp(16 + L.right) };
   const gapTop = { type: "Spacer", key: "heroGap", h: snap(L.immersive ? L.top + 64 : 8) }; // keeps rows clear of the floating controls
@@ -807,6 +824,7 @@ function pageNodes(state, tab, L) {
   const out = [];
   if (data.hero.length) out.push(...heroNode(data.hero, state, L));
   else out.push(gapTop);
+  if (askPin(L)) out.push(pinInvite(side));
   const body = [];
   if (data.top.length === 10) body.push(top10Node(data.top)); // a Top 10 needs ten
   data.rails.forEach((r, i) => {
@@ -977,6 +995,11 @@ export async function screenEvent(ev) {
       else if (item) saveFavs([item.slice(0, 5), ...list]);
       // Any state change re-draws the screen, which reads the list from storage again.
       return { state: { favs: (Number(state.favs) || 0) + 1 }, toast: has || e.name === "unfav" ? { text: "Quitado de Mi lista", textEn: "Removed from My list" } : { text: "Añadido a Mi lista", textEn: "Added to My list" } };
+    }
+    case "pinYes":
+    case "pinNo": { // the "add to your home screen" card: asked once; Add pins Kino's launcher shortcut
+      try { kino.storage.set("pin1", "1"); } catch { /* no storage: the card stays */ }
+      return e.name === "pinYes" ? { state: { pinned: true }, go: { addShortcut: true } } : { state: { pinned: false } };
     }
     case "searchOpened":
       return { state: { searching: true } };

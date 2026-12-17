@@ -45,6 +45,8 @@ example to copy for a plugin with a mini-app (the code is the second half of `pl
 - **Ver todo** is a route (`route push`): a `titleGrid` with `Chips` to sort and to pick a decade, and *load more* (`onEndReached`).
 - **Mi lista**: favourites kept in `kino.storage`, added from the carousel and removed from the list. **Ajustes**: Kino's own
   settings form (`settings` node) inside the screen.
+- **Add to home screen**: once, on a phone only, a card under the carousel invites the person to pin the plugin to Android's
+  home screen (*Agregar* answers `go: { addShortcut: true }`, *Ahora no* just closes it; asked once, kept in `kino.storage`).
 - Skeletons while loading (shown at once with local `ui` operations), a friendly error with *Reintentar*, every text in
   Spanish and English (`text`/`textEn`), per-size values for phone, tablet and TV, and a `theme` in the manifest.
 - Only titles with a video that `resolve` can play are listed: every query asks archive.org for the playable `format`s.

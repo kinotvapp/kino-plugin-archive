@@ -286,3 +286,25 @@ test("widget gives Kino's home-screen widget six titles", async () => {
   assert.equal(w.items.length, 6);
   assert.ok(w.items.every((i) => i.ref && i.kind === "movie" && i.image.startsWith("https://archive.org/")));
 });
+
+test("the home-screen invitation: once on a phone, never on a TV, yes pins, no only closes", async () => {
+  const t = await setup();
+  const opened = await t.send("open", { state: state() });
+  const st = state(opened.answer.state);
+  const phone = await t.draw({ state: st });
+  assert.deepEqual(phone.dropped, []);
+  assert.equal(find(phone.tree, (n) => n.key === "pin").length, 1, "the card shows once");
+  assert.ok(has(phone.tree, /Agrega Internet Archive a tu pantalla de inicio/));
+  assert.equal(find((await t.draw({ state: st, device: "tv" })).tree, (n) => n.key === "pin").length, 0, "never on a TV");
+  const yes = await t.send("pinYes", { state: st });
+  assert.deepEqual(yes.dropped, []);
+  assert.equal(yes.answer.go.addShortcut, true);
+  assert.ok(yes.answer.state);
+  assert.equal(find((await t.draw({ state: st })).tree, (n) => n.key === "pin").length, 0, "asked: no card");
+
+  const t2 = await setup();
+  const no = await t2.send("pinNo", { state: st });
+  assert.deepEqual(no.dropped, []);
+  assert.ok(no.answer.state && !no.answer.go);
+  assert.equal(find((await t2.draw({ state: st })).tree, (n) => n.key === "pin").length, 0, "asked: no card");
+});
