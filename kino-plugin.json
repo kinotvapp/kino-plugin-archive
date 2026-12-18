@@ -1,10 +1,10 @@
 {
   "id": "archive-org",
   "name": "Internet Archive",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "apiVersion": 37,
   "entry": "plugin.js",
-  "description": "Películas de dominio público y televisión clásica de archive.org",
+  "description": "Solo dominio público: películas y televisión clásica de archive.org",
   "author": "kinotvapp",
   "homepage": "https://github.com/kinotvapp/kino-plugin-archive",
   "hosts": [

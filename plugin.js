@@ -14,9 +14,15 @@ const FORMAT_RANK = ["h.264", "h.264 hd", "mpeg4", "512kb mpeg4"];
 // own list of the file formats an item holds, so asking for the playable ones leaves those items out of every list.
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES = "mediatype:(movies) AND " + PLAYABLE;
-const FILMS = "collection:(feature_films) AND " + MOVIES;
-const TV = "collection:(classic_tv) AND " + MOVIES;
-const CARTOONS = "collection:(animationandcartoons) AND " + MOVIES;
+// Public domain only (Google Play review): the collections are open to any uploader, so an item counts only if archive.org marks it
+// public domain (licenseurl) or it is a pre-1964 item with no license at all; items under any other license (CC BY-ND, ...) are out.
+// Adult and exploitation titles are excluded by subject and title. Applies to the plugin's own lists, not to addresses the person adds.
+const PUBLIC_DOMAIN = "(licenseurl:(*publicdomain*) OR (year:[1900 TO 1963] AND -licenseurl:[* TO *]))";
+const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx)';
+const CURATED = " AND " + MOVIES + " AND " + PUBLIC_DOMAIN + " AND " + NOT_ADULT;
+const FILMS = "collection:(feature_films)" + CURATED;
+const TV = "collection:(classic_tv)" + CURATED;
+const CARTOONS = "collection:(animationandcartoons)" + CURATED;
 
 // kino.log never breaks what it reports on: in Kino 0.9.43 release builds a call to it threw (an R8 rename),
 // which would turn one failed row or title into a failed Home or search.

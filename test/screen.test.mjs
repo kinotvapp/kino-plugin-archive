@@ -27,7 +27,7 @@ function archive({ down = false } = {}) {
     const q = u.searchParams.get("q");
     const rows = Number(u.searchParams.get("rows"));
     const page = Number(u.searchParams.get("page"));
-    const tag = q.includes("title:(") ? "found" : q.includes("year:[") ? "dec" : "film";
+    const tag = /(?<!NOT )title:\(/.test(q) ? "found" : /year:\[19[345]0 TO/.test(q) ? "dec" : "film";
     const docs = tag === "found" ? [doc("metropolis", "Metropolis", "1927"), doc("metropolis2", "Metropolis restored", "1927")] : docsFor(rows, tag + page + "-");
     return new Response(JSON.stringify({ response: { docs } }), { status: 200, headers: { "content-type": "application/json" } });
   };
