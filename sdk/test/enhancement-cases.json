@@ -52,7 +52,7 @@
       "name": "only screen and library may be added",
       "manifest": { "enhancements": { "14": { "capabilities": ["screen", "download"], "screen": { "label": "Inicio" } } } },
       "ok": true, "capabilities": ["resolve", "search"], "screen": null, "settings": [], "applied": [],
-      "dropped": ["enhancements.14: the \"download\" capability can't be added by an enhancement (only screen, library, playerPanelTab, playerControl, room, schedule, shared, ai, files, progress, playerSlot, queue and homeWidget)"]
+      "dropped": ["enhancements.14: the \"download\" capability can't be added by an enhancement (only screen, library, playerPanelTab, playerControl, room, schedule, shared, ai, files, progress, playerSlot, queue, homeWidget and trailer)"]
     },
     {
       "name": "capabilities must be a list of names",
@@ -64,7 +64,7 @@
       "name": "a field an enhancement can't carry drops the block",
       "manifest": { "enhancements": { "14": { "capabilities": ["screen"], "screen": { "label": "Inicio" }, "section": { "label": "Panel" } } } },
       "ok": true, "capabilities": ["resolve", "search"], "screen": null, "settings": [], "applied": [],
-      "dropped": ["enhancements.14: \"section\" can't be enhanced (only capabilities, screen, settings, panel, jobs, provides, consumes, openFrom, visualBrowser, slot and setup)"]
+      "dropped": ["enhancements.14: \"section\" can't be enhanced (only capabilities, screen, settings, panel, jobs, provides, consumes, openFrom, visualBrowser, slot, setup and devices)"]
     },
     {
       "name": "a tab in the player panel added for a Kino that knows it (Task 8k)",
@@ -249,6 +249,23 @@
       "name": "Task 18 G13: below sync's apiVersion every setting syncs, so a block saying sync false for a base key is dropped",
       "manifest": { "settings": [{ "key": "pw", "type": "password", "label": "P", "sync": false }], "enhancements": { "14": { "settings": [{ "key": "pw", "type": "password", "label": "P", "sync": false }] } } },
       "ok": true, "capabilities": ["resolve", "search"], "screen": null, "settings": ["pw"], "applied": [], "dropped": ["enhancements.14: \"settings\" changes \"sync\" of the setting \"pw\""]
+    },
+    {
+      "name": "trailer added by enhancements[40] to a plugin that exports it",
+      "exports": ["search", "resolve", "trailer"],
+      "manifest": { "apiVersion": 35, "enhancements": { "40": { "capabilities": ["trailer"] } } },
+      "ok": true, "capabilities": ["resolve", "search", "trailer"], "screen": null, "settings": [], "applied": [40], "dropped": []
+    },
+    {
+      "name": "trailer added by enhancements[40] without the trailer export drops the block",
+      "exports": ["search", "resolve"],
+      "manifest": { "apiVersion": 35, "enhancements": { "40": { "capabilities": ["trailer"] } } },
+      "ok": true, "capabilities": ["resolve", "search"], "screen": null, "settings": [], "applied": [], "dropped": ["enhancements.40: needs the exports trailer"]
+    },
+    {
+      "name": "trailer declared at apiVersion 39 is refused: it needs 40",
+      "manifest": { "apiVersion": 39, "capabilities": ["search", "resolve", "trailer"] },
+      "ok": false, "field": "capabilities", "message": "The \"trailer\" capability needs apiVersion 40"
     }
   ]
 }

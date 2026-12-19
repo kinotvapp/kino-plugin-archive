@@ -140,7 +140,17 @@ test("Task 8w: a shorter code on request, and 30 wrong joins close the room, as 
   for (const bad of [3, 13, 4.5, "6"]) {
     await assert.rejects(kinoOf(manifest(), { room: createKitRoom(), callFunction: "screenEvent", env: {} }).room.open({ codeDigits: bad }), { code: "bad_request" });
   }
-  assert.deepEqual(R.codeDigits, { $comment: R.codeDigits.$comment, min: 4, max: 12, default: 12 });
+  assert.deepEqual(R.codeDigits, { $comment: R.codeDigits.$comment, min: 4, max: 12, default: 12, webMin: 8 });
+  // A screen.web game's rooms: 8 digits at least, to open and to join (the app's PluginRooms).
+  const web = () => kinoOf(manifest(), { room: createKitRoom(), callFunction: "webScreen", env: {} });
+  await assert.rejects(web().room.open({ codeDigits: 7 }), { code: "bad_request" });
+  assert.equal((await web().room.open({ codeDigits: 8 })).code.length, 8);
+  await assert.rejects(web().room.join({ words: "kit-room-words-1", code: "123456789012" }), { code: "permission_denied" });
+  // Keyed on the plugin: a game's own script (screenEvent) gets the same rules; another plugin keeps 4 digits and its joins.
+  const game = () => kinoOf({ ...manifest(), screen: { ...(manifest().screen || {}), web: { entry: "index.html" } } }, { room: createKitRoom(), callFunction: "screenEvent", env: {} });
+  await assert.rejects(game().room.open({ codeDigits: 4 }), { code: "bad_request" });
+  await assert.rejects(game().room.join({ words: "kit-room-words-1", code: "123456789012" }), { code: "permission_denied" });
+  assert.equal((await kinoOf(manifest(), { room: createKitRoom(), callFunction: "screenEvent", env: {} }).room.open({ codeDigits: 4 })).code.length, 4);
   assert.equal(R.limits.maxFailedJoins, 30);
   const kitRoom = createKitRoom();
   const kino = kinoOf(manifest(), { room: kitRoom, callFunction: "screenEvent", env: {} });

@@ -29,7 +29,7 @@ const WIDGET_TEXT = {
   col: "its children in a column", row: "its children in a row; `wrap: true` is the twelve-column layout", box: "its children stacked on each other",
   card: "Kino's card around its children", spacer: "empty space (`SizedBox` its `width`/`height`, `Spacer` its `flex` share)", divider: "a thin rule",
   scroll: "its children, scrolling", grid: "its children in `columns`", text: "plain text (`text`, `textEn`)",
-  image: "a picture on a public host: https, or http where `kino.screen.httpImages` is true (`url`, `alt`, `fallback`)", icon: "one of Kino's icons (`name`)", badge: "a small label (`text`)",
+  image: "a picture on a public host: https, or http where `kino.screen.httpImages` is true, or from Kino 1.0.0 a plugin image reference with `imageSource` (`url`, `alt`, `fallback`)", icon: "one of Kino's icons (`name`)", badge: "a small label (`text`)",
   progress: "a progress bar (`value`, `labelText`)", loading: "Kino's spinner (`text`)",
   list: "a lazy list of `items` (nodes), `empty` when there are none, load more", button: "a button (`labelText`, `icon`, `onPressed`, `confirm`, `submit`)",
   textInput: "a text field (`kind`, `maxLength`, `value`, `onSubmitted`; a `trailingIcon` inside it with `trailingLabel` and `onTrailingTap`; `obscureText` masks it)", textArea: "a text field of several lines (`multiline: true` or `maxLines` above 1)",
@@ -80,6 +80,7 @@ const GO_TEXT = {
   liveChannel: "the player tunes to an En vivo provider's channel (`provider`, `code`), only for a plugin whose player tab declares `\"kinds\": [\"live\"]`",
   syncProvider: "Kino's sync-provider settings (Ajustes ▸ Conectar ▸ Proveedor), where the person picks this plugin; only for a plugin that declares `syncProvider`",
   addShortcut: "asks Android's launcher to pin a shortcut to this plugin on the phone's home screen (its name and icon; a tap opens Kino on its screen); the launcher's own dialog is the person's yes (the answer must come within 5 s of the tap, once per screen session; a shortcut already on the Home screen gets a short notice instead); does nothing on a TV; additive (no apiVersion needed)",
+  adultUnlock: "shows Kino's own 18+ code prompt (the one Home's padlock opens); the plugin never sees the code: when the person unlocks the profile, `screen` is asked again with `adultsUnlocked: true` in its context; nothing happens when it is already unlocked. Additive, no apiVersion; feature-detect with `caps.includes(\"adultUnlock\")`",
   relinkTelegram: "Kino's own «Reautenticar Telegram» screen, where the person re-validates this device with their Telegram account; only for a plugin that declares `identity` (the fix for a `kino.identity` that answered `not_available`)",
   setExperience: "asks for the light (`\"light\"`: no shadows, no effects, square corners) or the full (`\"full\"`) experience of the whole app; Kino asks the person first and changes nothing without their yes",
   installPlugin: "Kino's own install sheet for `repo` (a plain `owner/name`); nothing installs without the person's own Instalar",
@@ -214,6 +215,7 @@ export const TABLES = {
       : g === "installPlugin" || g === "plugin" ?`only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen (a tap, a submit, the answer to one, a pop-up's button), never a panel; from apiVersion ${S[g === "plugin" ? "goPlugin" : "goInstallPlugin"].apiVersion}`
       : g === "setExperience" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen (a tap, a submit, the answer to one, a pop-up's button), never a panel; from apiVersion ${S.goSetExperience.apiVersion}`
       : g === "useTheme" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen (a tap, a submit, the answer to one, a pop-up's button), never a panel; from apiVersion ${S.goUseTheme.apiVersion}`
+      : g === "adultUnlock" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen (a tap, a submit, the answer to one, a pop-up's button), never a panel, a notice or a \`playerEvent\``
       : g === "addShortcut" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen (a tap, a submit, the answer to one, a pop-up's button), never a panel, a notice or a \`playerEvent\`; always your own plugin`
       : g === "episode" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} (a tap, a submit, the answer to one, a pop-up's button), never a panel or a \`playerEvent\`; also a bell notice's \`go\``
       : g === "titleByIds" || g === "url" || g === "copy" || g === "liveChannel" || g === "syncProvider"

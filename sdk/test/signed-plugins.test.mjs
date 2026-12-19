@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contract, validateManifest } from "../contract.mjs";
 import { bindingFromGit, consentLines, validate } from "../validate.mjs";
-import { fingerprint, generateAuthorKey, signEntry, verifyEntry } from "../seal.mjs";
+import { filesDigest, fingerprint, generateAuthorKey, signEntry, signedMessage, verifyEntry, webFilesOf } from "../seal.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SDK = join(here, "..");
@@ -154,4 +154,58 @@ test("backward compatibility: the example plugin validates exactly as before, wi
   assert.equal("signature" in m, false);
   assert.deepEqual(consentLines(m), r.consent);
   assert.equal(existsSync(join(here, "..", "..", "archive-org", "kino-author-key.pem")), false);
+});
+
+// ---------- signed-entry v2: the signature also covers the screen.web files ----------
+
+const H1 = "a".repeat(64);
+const H2 = "b".repeat(64);
+const WEB_FILES = [{ path: "index.html", bytes: 10, sha256: H1 }, { path: "app.js", bytes: 20, sha256: H2 }];
+const WEB_MANIFEST = { ...MANIFEST, apiVersion: 41, screen: { web: { entry: "index.html", files: WEB_FILES } } };
+
+test("filesDigest: known vector over the path-sorted files, whatever the declaration order", () => {
+  const expected = createHash("sha256").update(`app.js\n20\n${H2}\nindex.html\n10\n${H1}\n`).digest("hex");
+  assert.equal(filesDigest(WEB_FILES), expected);
+  assert.equal(filesDigest([...WEB_FILES].reverse()), expected);
+});
+
+test("signedMessage v2 adds the files digest under the v2 domain; without files it stays v1", () => {
+  const script = Buffer.from(SOURCE);
+  const sd = createHash("sha256").update(script).digest("hex");
+  assert.equal(signedMessage(script, "o/r", "demo", "1.0.0").toString(), `kino-signed-entry:v1\no/r\ndemo\n1.0.0\n${sd}`);
+  assert.equal(signedMessage(script, "o/r", "demo", "1.0.0", WEB_FILES).toString(), `kino-signed-entry:v2\no/r\ndemo\n1.0.0\n${sd}\n${filesDigest(WEB_FILES)}`);
+});
+
+test("signEntry signs v2 when the manifest has screen.web, and verifyEntry then needs the same files", () => {
+  const { pem } = generateAuthorKey();
+  const script = Buffer.from(SOURCE);
+  const sig = signEntry(script, "o/r", "demo", "1.0.0", pem, WEB_MANIFEST);
+  assert.equal(verifyEntry(sig, script, "o/r", "demo", "1.0.0", WEB_MANIFEST), true);
+  assert.equal(verifyEntry(sig, script, "o/r", "demo", "1.0.0"), false);
+  const changed = { ...WEB_MANIFEST, screen: { web: { entry: "index.html", files: [{ ...WEB_FILES[0], sha256: H2 }, WEB_FILES[1]] } } };
+  assert.equal(verifyEntry(sig, script, "o/r", "demo", "1.0.0", changed), false);
+  const v1 = signEntry(script, "o/r", "demo", "1.0.0", pem);
+  assert.equal(verifyEntry(v1, script, "o/r", "demo", "1.0.0", WEB_MANIFEST), false);
+});
+
+test("filesDigest drops a leading ./ as the app does", () => {
+  assert.equal(filesDigest([{ path: "./index.html", bytes: 10, sha256: H1 }]), filesDigest([{ path: "index.html", bytes: 10, sha256: H1 }]));
+});
+
+test("webFilesOf: screen.web counts only from apiVersion 41, its own or an enhancements block's", () => {
+  const web = { screen: { label: "G", web: { entry: "index.html", files: WEB_FILES } } };
+  assert.deepEqual(webFilesOf({ ...MANIFEST, apiVersion: 41, ...web }), WEB_FILES);
+  assert.equal(webFilesOf({ ...MANIFEST, apiVersion: 40, ...web }), null);
+  assert.deepEqual(webFilesOf({ ...MANIFEST, apiVersion: 40, enhancements: { 41: web } }), WEB_FILES);
+  assert.equal(webFilesOf(MANIFEST), null);
+  const { pem } = generateAuthorKey();
+  const script = Buffer.from(SOURCE);
+  // apiVersion 40 with a top-level web: the app ignores it, so the signature stays v1.
+  const old = { ...MANIFEST, apiVersion: 40, ...web };
+  assert.equal(verifyEntry(signEntry(script, "o/r", "demo", "1.0.0", pem, old), script, "o/r", "demo", "1.0.0"), true);
+  // web arriving by an enhancement: v2.
+  const enh = { ...MANIFEST, apiVersion: 40, enhancements: { 41: web } };
+  const sig = signEntry(script, "o/r", "demo", "1.0.0", pem, enh);
+  assert.equal(verifyEntry(sig, script, "o/r", "demo", "1.0.0", enh), true);
+  assert.equal(verifyEntry(sig, script, "o/r", "demo", "1.0.0"), false);
 });

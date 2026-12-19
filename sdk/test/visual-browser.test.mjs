@@ -18,7 +18,7 @@ const manifest = (extra = {}) => ({ id: "ytm", name: "YT", version: "1.0.0", api
 test("visualBrowser: the contract's numbers", () => {
   const V = contract.visualBrowser;
   assert.equal(V.apiVersion, 20);
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   assert.deepEqual([V.maxTimeoutMs, V.minTimeoutMs, V.maxCookies, V.maxCookieChars, V.maxHtmlChars], [600000, 5000, 64, 16384, 2000000]);
   assert.deepEqual(V.errorCodes, ["bad_args", "forbidden", "unavailable", "busy", "store_failed"]);
   assert.deepEqual(V.fromFunctions, contract.qr.fromFunctions);
@@ -132,6 +132,35 @@ test("visualBrowser: cookies are selected by name, capped and never cut in half"
   assert.deepEqual(JSON.parse(formatStored({ SID: "s=1" }, "json")), { SID: "s=1" });
 });
 
+test("visualBrowser: collect.cookiePaths is parsed and refused with the app's message", () => {
+  const u = "https://accounts.google.com/x";
+  const msg = "kino.visualBrowser.open: collect.cookiePaths must be a list of up to 8 paths that start with / (1 to 200 characters, no ? # spaces or control characters)";
+  assert.deepEqual(ok({ url: u, collect: { cookiePaths: ["/api/bfhd"] } }).cookiePaths, ["/api/bfhd"]);
+  assert.deepEqual(ok({ url: u, collect: {} }).cookiePaths, []);
+  assert.deepEqual(ok({ url: u }).cookiePaths, []);
+  const nine = Array.from({ length: 9 }, (_, i) => `/p${i}`);
+  for (const v of ["/a", nine, [""], ["api"], ["/a?b"], ["/a#b"], ["/a b"], ["/" + "x".repeat(200)], ["/a\u0001b"], [1]]) {
+    assert.equal(bad({ url: u, collect: { cookiePaths: v } }), msg);
+  }
+});
+
+test("visualBrowser: hide selectors are parsed, deduplicated and refused with the app's messages", () => {
+  const u = "https://accounts.google.com/x";
+  assert.equal(contract.visualBrowser.maxHideSelectors, 32);
+  assert.equal(contract.visualBrowser.maxHideSelectorChars, 200);
+  assert.deepEqual(ok({ url: u }).hide, []);
+  assert.deepEqual(ok({ url: u, hide: null }).hide, []);
+  assert.deepEqual(ok({ url: u, hide: [".a", "#b > p", ".a"] }).hide, [".a", "#b > p"]);
+  assert.match(bad({ url: u, hide: ".a" }), /hide must be a list of CSS selectors/);
+  assert.match(bad({ url: u, hide: [1] }), /hide must be a list of CSS selectors/);
+  assert.match(bad({ url: u, hide: Array.from({ length: 33 }, (_, i) => `.c${i}`) }), /hide holds more than 32 selectors/);
+  for (const s of ["", "x".repeat(201), "a\nb", "a\x7fb", "a{b", "a}b", "a;b", "a<b", "@import", "a/*b"]) {
+    assert.match(bad({ url: u, hide: [s] }), /hide: "[^]*" is not a CSS selector \(1 to 200 characters, without \{ \} ; < @ \/\* or control characters\)/, JSON.stringify(s));
+  }
+  assert.match(bad({ url: u, hide: ["y".repeat(50) + "{"] }), new RegExp(`hide: "${"y".repeat(40)}" is not`));
+  assert.match(bad(null), /takes \{ url, title\?, doneWhen\?, collect\?, userAgent\?, timeoutMs\?, hide\? \}/);
+});
+
 test("visualBrowser: localStorage keys are parsed, selected by name, capped and returned only for done", () => {
   const o = ok({ url: "https://accounts.google.com/x", doneWhen: { localStorage: ["token"] }, collect: { localStorage: ["token", "user", "token"] } });
   assert.deepEqual(o.doneLocalStorage, ["token"]);
@@ -180,7 +209,7 @@ test("visualBrowser: the manifest key exists from apiVersion 20 and is a boolean
   assert.equal(v({}, 36).ok, true);
   assert.equal(v({}, 38).ok, true);
   assert.equal(v({}, 39).ok, true);
-  assert.equal(v({}, 40).ok, false);
+  assert.equal(v({}, 40).ok, true);
   assert.ok(consentLines(v({}).manifest).some((l) => l.text === contract.visualBrowser.consentLine));
   assert.ok(!consentLines(v({ visualBrowser: false }).manifest).some((l) => l.text === contract.visualBrowser.consentLine));
 });

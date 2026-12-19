@@ -11,30 +11,43 @@
 //                 gate, "recommends", "consumes", error handling, the stream switch, and a test against a stand-in provider in
 //                 test/provider (a STAND-IN to replace with a copy of the real provider). --repo owner/name: the provider's
 //                 repository a consumer asks; --door/--call/--stream: the real door's names (default quotes, byId, latest))
+//   [--kind game [--with rigid,raycast]]   (apiVersion 41: a local HTML/canvas game, screen.web. A ready-to-run starter with the game kit copied to game/kit/,
+//                 placeholder sprites and a title menu; `npm run build` lists game/ into screen.web.files with their hashes (build-files.mjs))
+//   [--devices tv,phone]   (apiVersion 42, any kind: the platforms the plugin appears on, any of phone, tv, desktop; written
+//                 into enhancements["42"] so an older Kino still shows it everywhere, or top-level when the scaffold is apiVersion 42+)
 //   [--help]     this usage
 // Writes kino-plugin.json, plugin.js (every function, commented), README.md, test/plugin.test.mjs
 // (a replay-based test: record once with --record, then it runs offline) and a .gitignore for the
 // kit's local stand-ins (.kino-storage.json, .kino-cookies.json, .kino-secrets.json). Never overwrites a file.
-import { existsSync, mkdirSync, writeFileSync, realpathSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeFilesList } from "./game/build-files.mjs";
 
 /** What `--with` may add (apiVersion 13); `images` is the imageSource capability. */
 export const WITH = ["byteSource", "images", "catalog", "socket"];
 const WITH_CAPABILITY = { byteSource: "byteSource", images: "imageSource", catalog: "catalog", socket: "socket" };
 
+/** The opt-in kit modules a game takes with `--with` (never copied otherwise). */
+export const GAME_WITH = ["rigid", "raycast"];
+
 /** What `--store` may be (apiVersion 15): a local store hands Kino its list; a live store also answers while the person browses. */
 export const STORE_MODES = ["local", "live"];
 
 /** What `--kind` may be (apiVersion 20, the plugin protocol): the plugin that opens a door, or the one that asks it. */
-export const KINDS = ["provider", "consumer"];
+export const KINDS = ["provider", "consumer", "game"];
+
+/** apiVersion 42 (`devices`): the platforms a plugin appears on, in Kino's order. */
+export const DEVICES = ["phone", "tv", "desktop"];
 
 /** Where an author reads about every function, node and rule (the scaffolds ship no guide of their own). */
 export const DOCS = "https://kinotvapp.github.io/kino-plugins/";
 
 export const USAGE = 'usage: node sdk/init.mjs <folder> [--id my-plugin] [--name "Mi plugin"] [--host example.com] [--with ' + WITH.join(",") + "] [--bundle] [--store " + STORE_MODES.join("|") + "]\n"
+  + "       node sdk/init.mjs <folder> --kind game [--with rigid,raycast] [--id my-game] [--name \"Mi juego\"]  (a local canvas game, apiVersion 41)\n"
   + "       node sdk/init.mjs <folder> --kind provider|consumer [--id my-plugin] [--name \"Mi plugin\"] [--door quotes] [--call byId] [--stream latest] [--repo owner/name (consumer: the provider's repository)] [--host <a host the screen really fetches from; none by default: \"hosts\": []> (consumer)]\n"
   + "  (--door, --call, --stream: the real door's names, so the consumer, its test/provider stand-in and the provider agree)\n"
+  + "  (--devices tv,phone with any of the above: the platforms the plugin appears on, any of " + DEVICES.join(", ") + "; apiVersion 42)\n"
   + "  (no kind: a source plugin with search/home/browse/resolve; provider: provides-only, opens a door; consumer: a screen that asks a provider)\n"
   + `  docs: ${DOCS}`;
 
@@ -589,22 +602,27 @@ async function talk() {
   }
 }
 
-export function scaffold(folder, { id, name, host: hostOption, with: extras = [], bundle = false, store = null, kind = null, repo = DEFAULT_PROVIDER_REPO, door = DOOR, call = DEFAULT_CALL, stream = DEFAULT_STREAM } = {}) {
+export function scaffold(folder, { id, name, host: hostOption, with: extras = [], bundle = false, store = null, kind = null, repo = DEFAULT_PROVIDER_REPO, door = DOOR, call = DEFAULT_CALL, stream = DEFAULT_STREAM, devices = null } = {}) {
   if (kind !== null && !KINDS.includes(kind)) throw new Error(`unknown --kind ${kind}: ${KINDS.join(", ")}`);
+  if (devices !== null && (!Array.isArray(devices) || devices.length === 0 || new Set(devices).size !== devices.length || !devices.every((d) => DEVICES.includes(d)))) {
+    throw new Error(`--devices needs different platforms among ${DEVICES.join(", ")}, comma-separated (for example --devices tv,phone)`);
+  }
   for (const [flag, v] of [["--door", door], ["--call", call], ["--stream", stream]]) {
     if (typeof v !== "string" || !PROTOCOL_NAME.test(v)) throw new Error(`${flag} needs a name like the provider's: a letter, then letters or digits (no "_" or "-"), at most 32`);
   }
   if (call === stream) throw new Error("--call and --stream must differ: a call and a stream of one door never share a name");
   if (!kind && (door !== DOOR || call !== DEFAULT_CALL || stream !== DEFAULT_STREAM)) throw new Error("--door, --call and --stream need --kind provider or --kind consumer");
-  if (kind && (store || extras.length || bundle)) throw new Error("--kind cannot be combined with --store, --with or --bundle: a protocol scaffold has no catalogue");
+  if (kind === "game") for (const x of extras) if (!GAME_WITH.includes(x)) throw new Error(`--with ${x}: a game takes only --with ${GAME_WITH.join(",")} (planck.js rigid bodies, first-person raycasting)`);
+  if (kind && (store || (extras.length && kind !== "game") || bundle)) throw new Error("--kind cannot be combined with --store, --with or --bundle: a protocol scaffold has no catalogue");
   if (kind === "consumer" && !/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(repo)) throw new Error("--repo needs the provider's plain GitHub owner/name");
   if (store !== null && !STORE_MODES.includes(store)) throw new Error(`unknown --store ${store}: ${STORE_MODES.join(", ")}`);
   if (store && (extras.length || bundle)) throw new Error("--store cannot be combined with --with or --bundle: a store plays nothing and has no catalogue to scaffold");
-  for (const x of extras) if (!WITH.includes(x)) throw new Error(`unknown --with ${x}: ${WITH.join(", ")}`);
+  if (kind !== "game") for (const x of extras) if (!WITH.includes(x)) throw new Error(`unknown --with ${x}: ${WITH.join(", ")}`);
   // The source and store scaffolds need a host (example.com until the author names one); a consumer gets only the one asked for.
   const host = hostOption || "example.com";
   const dir = resolve(folder);
   const pluginId = id || basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "mi-plugin";
+  if (kind === "game") return withDevices(dir, gameScaffold(dir, pluginId, name || pluginId, extras, name), devices);
   const files = {
     ".gitignore": "# Local stand-ins the kit writes; never commit a real secret value.\n.kino-storage.json\n.kino-cookies.json\n.kino-secrets.json\n",
     "kino-plugin.json": JSON.stringify({
@@ -643,6 +661,77 @@ function toItem(x) {
     writeFileSync(file, content);
     written.push(path);
   }
+  return withDevices(dir, written, devices);
+}
+
+/**
+ * `--devices`: [devices] written into the kino-plugin.json this scaffold just wrote ([written]; an existing one is never
+ * touched): top-level from apiVersion 42, else in `enhancements["42"]`, so an older Kino keeps showing it everywhere.
+ */
+function withDevices(dir, written, devices) {
+  if (!devices || !written.includes("kino-plugin.json")) return written;
+  const file = join(dir, "kino-plugin.json");
+  const m = JSON.parse(readFileSync(file, "utf8"));
+  const ordered = DEVICES.filter((d) => devices.includes(d));
+  if (m.apiVersion >= 42) m.devices = ordered;
+  else m.enhancements = { ...(m.enhancements || {}), 42: { ...(m.enhancements?.["42"] || {}), devices: ordered } };
+  writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
+  return written;
+}
+
+const GAME_DIR = join(fileURLToPath(import.meta.url), "..", "game");
+
+/** `--kind game` (apiVersion 41): the starter page, the kit copied into game/kit/ (the page has no network) and screen.web.files already hashed. */
+function gameScaffold(dir, pluginId, title, extras = [], name = null) {
+  const rigid = extras.includes("rigid");
+  const text = {
+    ".gitignore": "node_modules/\nkino-author-key.pem\n.kino-storage.json\n",
+    "package.json": JSON.stringify({ name: pluginId, private: true, type: "module", scripts: {
+      build: "node sdk/game/build-files.mjs .",
+      sign: "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo your-user/your-repo",
+      validate: "node sdk/validate.mjs .",
+      // Plugin developer mode: install on the device over adb (`npm run push -- --watch` re-pushes on every save).
+      push: "node sdk/dev.mjs push",
+    }, engines: { node: ">=20" } }, null, 2) + "\n",
+    "README.md": `# ${title}\n\nA game for [Kino](${DOCS}): a local HTML/canvas page (\`game/\`) that runs offline.\n\n## Develop\n\n\`\`\`\n# once: copy sdk/ (without sdk/test/) and contract.json into this folder\nnpm run build      # lists game/ and packs/ into kino-files.json (screen.web.index) with sizes and hashes\nnode sdk/validate.mjs .\nnpm run sign       # build + sign (v2): needs kino-author-key.pem (node sdk/seal.mjs --keygen) and your repo in package.json\nnpm run push       # install it on a device in plugin developer mode (adb); npm run push -- --watch re-pushes on every save\n\`\`\`\n\n- \`game/main.js\` is the game, \`game/kit/\` the game kit (copied: the page has no network), \`game/sprites/\` your art.\n- Every text goes through \`t({ es, en })\` so it shows in Spanish and English.\n`,
+  };
+  const copies = { "plugin.js": "template/plugin.js" };
+  for (const f of ["index.html", "main.js"]) copies[`game/${f}`] = `template/${f}`;
+  for (const f of readdirSync(join(GAME_DIR, "template", "sprites"))) copies[`game/sprites/${f}`] = `template/sprites/${f}`;
+  for (const f of readdirSync(GAME_DIR)) {
+    const mod = f.slice(0, -4); // an opt-in module (GAME_WITH) is copied only when asked for
+    if (f.endsWith(".mjs") && f !== "build-files.mjs" && f !== "pack-atlas.mjs" && (!GAME_WITH.includes(mod) || extras.includes(mod))) copies[`game/kit/${f}`] = f;
+  }
+  // --with rigid: the opt-in physics module and the one vendored planck.js build + its license (never in the default game).
+  if (rigid) for (const f of readdirSync(join(GAME_DIR, "vendor", "planck"))) copies[`game/kit/vendor/planck/${f}`] = `vendor/planck/${f}`;
+  const written = [];
+  const put = (path, write) => {
+    const file = join(dir, path);
+    if (existsSync(file)) return;
+    mkdirSync(join(file, ".."), { recursive: true });
+    write(file);
+    written.push(path);
+  };
+  for (const [path, content] of Object.entries(text)) put(path, (f) => writeFileSync(f, content));
+  for (const [path, from] of Object.entries(copies)) put(path, (f) => copyFileSync(join(GAME_DIR, from), f));
+  put("kino-plugin.json", (f) => {
+    const web = { entry: "game/index.html", orientation: "any", offline: true };
+    writeFilesList(dir, web);
+    written.push("kino-files.json");
+    writeFileSync(f, JSON.stringify({
+    id: pluginId,
+    name: title,
+    version: "0.1.0",
+    apiVersion: 41,
+    entry: "plugin.js",
+    description: "",
+    hosts: [],
+    capabilities: ["screen"],
+    categories: ["games"],
+    // screen.label is at most 20 characters; "play" (a play arrow) is the neutral contract icon for a game ("sports" draws a ball).
+    screen: { label: name ? name.slice(0, 20) : "Mi juego", labelEn: name ? name.slice(0, 20) : "My game", icon: "play", web },
+    }, null, 2) + "\n");
+  });
   return written;
 }
 
@@ -694,8 +783,11 @@ function bundleFiles({ pluginId, name, host, extras }) {
         "check:built": "node scripts/build.mjs --check",
         test: "node --test test/*.test.mjs",
         validate: "node sdk/validate.mjs .",
+        push: "node sdk/dev.mjs push --build \"npm run build\"",
       },
       devDependencies: { esbuild: "^0.21.0" },
+      // sdk/dev.mjs push --watch: recursive fs.watch on Linux needs Node 20.
+      engines: { node: ">=20" },
     }, null, 2) + "\n",
     "src/plugin.js": `// ${name || pluginId}: a Kino plugin. Docs: ${DOCS}
 // Every function is async, returns plain JSON and must not throw before its first await (Kino 0.9.49 and older cannot catch that).
@@ -879,7 +971,8 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(f
     const extras = (opt("--with") || "").split(",").map((x) => x.trim()).filter(Boolean);
     let written;
     try {
-      written = scaffold(folder, { id: opt("--id"), name: opt("--name"), host: opt("--host"), with: extras, bundle: rest.includes("--bundle"), store: opt("--store"), kind: opt("--kind") ?? null, repo: opt("--repo") ?? DEFAULT_PROVIDER_REPO, door: opt("--door") ?? DOOR, call: opt("--call") ?? DEFAULT_CALL, stream: opt("--stream") ?? DEFAULT_STREAM });
+      const devices = opt("--devices") === undefined ? null : opt("--devices").split(",").map((x) => x.trim()).filter(Boolean);
+      written = scaffold(folder, { id: opt("--id"), name: opt("--name"), host: opt("--host"), with: extras, bundle: rest.includes("--bundle"), store: opt("--store"), kind: opt("--kind") ?? null, repo: opt("--repo") ?? DEFAULT_PROVIDER_REPO, door: opt("--door") ?? DOOR, call: opt("--call") ?? DEFAULT_CALL, stream: opt("--stream") ?? DEFAULT_STREAM, devices });
     } catch (e) {
       console.error(e.message);
       process.exitCode = 2;
@@ -887,7 +980,7 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(f
     if (written) {
       console.error(written.length ? `wrote ${written.join(", ")}` : "nothing written: every file already exists");
       console.error(`next: copy sdk/ (without sdk/test/) and contract.json (required; kino.d.ts is optional, for editor typings) into ${folder}, then from inside it: ` +
-        (rest.includes("--bundle") ? "npm install && npm run build && node sdk/validate.mjs ." : "node sdk/validate.mjs . && node --test test/plugin.test.mjs"));
+        (rest.includes("--bundle") ? "npm install && npm run build && node sdk/validate.mjs ." : opt("--kind") === "game" ? "npm run build && node sdk/validate.mjs ." : "node sdk/validate.mjs . && node --test test/plugin.test.mjs"));
       if (opt("--kind") === "consumer") console.error("test/provider is a STAND-IN provider: replace it with a copy of the real provider (see test/provider/README.md)");
     }
   }

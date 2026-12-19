@@ -2477,6 +2477,31 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     return Object.freeze({ applyFromUrl: (o) => call("applyFromUrl", o), applyFromImage: (o) => call("applyFromImage", o) });
   })();
 
+  // --- kino.web (apiVersion 41, contract.kinoWeb): only a plugin with a screen.web page. The kit opens no page, so a post is
+  // printed and answers false (no page open), as the app does with the game closed; past the bridge's caps it rejects too_large. ---
+  const webApi = (() => {
+    if (!(manifest.apiVersion >= contract.kinoWeb.apiVersion) || !manifest.screen?.web) return null;
+    return Object.freeze({
+      post: async (message) => {
+        await null;
+        let text;
+        try { text = JSON.stringify(message); } catch { text = undefined; }
+        if (typeof text !== "string") throw new TypeError("kino.web.post takes a value JSON can carry");
+        // The bridge's caps (WebBridge.MAX_MESSAGE_CHARS, MAX_DEPTH): characters, and [ / { nesting outside strings.
+        let depth = 0, max = 0, inStr = false, esc = false;
+        for (const ch of text) {
+          if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; }
+          else if (ch === '"') inStr = true;
+          else if (ch === "[" || ch === "{") max = Math.max(max, ++depth);
+          else if (ch === "]" || ch === "}") depth--;
+        }
+        if (text.length > 4 * 1024 * 1024 + 64 * 1024 || max > 66) throw kinoError("too_large", "kino.web.post: the message is past the bridge's caps");
+        process.stderr.write(`· kino.web.post: Kino would push ${text.slice(0, 200)} to the game page (none is open in the kit)\n`);
+        return false;
+      },
+    });
+  })();
+
   // --- kino.progress (apiVersion 22, capability "progress"): the app's PluginProgress (the argument rules), PluginProgressStore
   // (what is kept) and PluginProgressBridge (the answers), in memory for this run. Kino draws nothing from it: the plugin builds
   // its own shelf from `list`, and `resume` is its own opaque JSON that is handed back as it was set. Limits and codes are
@@ -2807,6 +2832,8 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     ...(themeApi ? { theme: themeApi } : {}),
     // apiVersion 20, manifest "visualBrowser": undefined without it, like the app.
     ...(visualBrowserApi ? { visualBrowser: visualBrowserApi } : {}),
+    // apiVersion 41, a screen.web page: undefined without one, like the app.
+    ...(webApi ? { web: webApi } : {}),
     cookies: Object.freeze({
       get(url, name) {
         let u;
@@ -3010,7 +3037,7 @@ export function signingLane(kino) {
   const refused = (api) => () => { throw why(api); };
   const methods = (names, api) => Object.freeze(Object.fromEntries(names.map((n) => [n, refused(api)])));
   // The app's lane host is no catalog or QR host: sign() has no kino.catalog and no kino.qr at all.
-  const { catalog: _noCatalog, qr: _noQr, visualBrowser: _noVisualBrowser, progress: _noProgress, ...laneKino } = kino;
+  const { catalog: _noCatalog, qr: _noQr, visualBrowser: _noVisualBrowser, progress: _noProgress, web: _noWeb, ...laneKino } = kino;
   return Object.freeze({
     ...laneKino,
     fetch: async () => { throw kinoError("host_not_allowed", "sign can't use the network"); },
@@ -3358,7 +3385,11 @@ function catalogImports(state, host) {
       if ((state.generation ?? 0) !== gen) fail("cancelled", "the catalog was cleared during the import");
       const before = { rows: new Map(state.rows), bytes: state.bytes };
       try {
-        const removed = catalogOp(state, "remove", { ids: [...new Set(remove)] }).count;
+        // In batches, as the app's PluginCatalogDb.bulkWrite deletes them (remove.chunked(MAX_UPSERT_BATCH), one transaction):
+        // a file may remove any number of ids (published chunks remove thousands); only a plugin's own remove call is capped.
+        const ids = [...new Set(remove)];
+        let removed = 0;
+        for (let i = 0; i < ids.length; i += CAT.maxUpsertBatch) removed += catalogOp(state, "remove", { ids: ids.slice(i, i + CAT.maxUpsertBatch) }).count;
         for (let i = 0; i < items.length; i += CAT.maxUpsertBatch) catalogOp(state, "upsert", { items: items.slice(i, i + CAT.maxUpsertBatch) });
         j.status = { state: "done", result: { upserted: items.length, removed, summary: JSON.parse(summaryText) } };
       } catch (e) {
@@ -3662,6 +3693,8 @@ function kitRoomApi(manifest, kitRoom, { revoked, callFunction, syncCall, now })
   const declared = () => (manifest.capabilities || []).includes(R.capability) && !revoked;
   const deny = (why) => kinoError("permission_denied", `kino.room ${why}`);
   const bad = (why) => kinoError("bad_request", `kino.room: ${why}`);
+  // A screen.web game's rooms (the app's PluginRooms isWebGame, audit 5 §3): keyed on the plugin, so its script gets the page's rules.
+  const webGame = callFunction === "webScreen" || !!manifest.screen?.web;
   const gate = (op) => {
     if (!declared()) throw deny('needs the "room" capability, approved and switched on');
     if (syncCall) throw deny("never answers a background call");
@@ -3708,12 +3741,14 @@ function kitRoomApi(manifest, kitRoom, { revoked, callFunction, syncCall, now })
       const ttl = intIn(o, "ttlMin", RL.minTtlMin, RL.maxTtlMin, RL.defaultTtlMin);
       const max = intIn(o, "max", RL.minMembers, RL.maxMembers, RL.defaultMembers);
       // Task 8w: a shorter code on request (contract.kinoRoom.codeDigits).
-      const digits = intIn(o, "codeDigits", R.codeDigits.min, R.codeDigits.max, R.codeDigits.default);
+      // A screen.web game's rooms use codeDigits.webMin or more (the app's PluginRooms, audit 5 §3).
+      const minDigits = webGame ? R.codeDigits.webMin : R.codeDigits.min;
+      const digits = intIn(o, "codeDigits", minDigits, R.codeDigits.max, R.codeDigits.default);
       let code = null;
       let expiresAtMs = now() + ttl * 60_000;
       if (o.code !== undefined) {
         code = roomCode(o.code);
-        if (!code) throw bad(`code must be ${R.codeDigits.min} to ${R.codeDigits.max} digits`);
+        if (!code || code.length < minDigits) throw bad(`code must be ${minDigits} to ${R.codeDigits.max} digits`);
         if (o.codeDigits !== undefined && o.codeDigits !== code.length) throw bad("codeDigits does not match the code");
         const inRoom = kitRoom.joined.find((j) => j.code === code)?.expiresAtMs ?? (kitRoom.created.get(code) > now() ? kitRoom.created.get(code) : undefined);
         if (inRoom === undefined) throw deny(".open: that code is not of a room this plugin is in");
@@ -3736,8 +3771,11 @@ function kitRoomApi(manifest, kitRoom, { revoked, callFunction, syncCall, now })
       const o = opts(options);
       const words = typeof o.words === "string" ? o.words.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0].replace(/\.trycloudflare\.com$/, "") : "";
       if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(words)) throw bad("words are the endpoint's words");
+      // Kino's own room-code dialog is the only join a game gets (the page's kino.room.join); the kit has no such dialog.
+      if (webGame) throw deny(".join: a game joins only with the code the person types in Kino's own dialog (the page's kino.room.join)");
       const code = roomCode(o.code);
-      if (!code) throw bad(`code must be ${R.codeDigits.min} to ${R.codeDigits.max} digits`);
+      const minDigits = R.codeDigits.min;
+      if (!code || code.length < minDigits) throw bad(`code must be ${minDigits} to ${R.codeDigits.max} digits`);
       const same = kitRoom.joined.find((j) => j.code === code);
       if (!same && kitRoom.joined.length >= RL.maxJoined) throw kinoError("room_busy", `kino.room.join: this device is already in ${RL.maxJoined} rooms`);
       if (!same && kitRoom.joined.length + (kitRoom.hosted ? 1 : 0) >= RL.maxSlotsPerPlugin) throw kinoError("room_busy", `kino.room: this plugin already holds ${RL.maxSlotsPerPlugin} of this device's rooms`);

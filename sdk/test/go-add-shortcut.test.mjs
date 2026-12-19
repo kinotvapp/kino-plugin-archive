@@ -14,12 +14,12 @@ const goOf = (go, apiVersion) => {
 
 test("contract: addShortcut closes the go shapes, ships in apiVersion 35 (0.9.94) and carries no apiVersion of its own", () => {
   const shapes = contract.manifest.screen.goShapes;
-  assert.equal(shapes[shapes.length - 1], "addShortcut");
+  assert.equal(shapes[shapes.length - 2], "addShortcut");
   const A = contract.manifest.screen.goAddShortcut;
   assert.equal(A.value, true);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);
   assert.equal("apiVersion" in A, false);
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   assert.equal(contract.additiveFromApp["go.addShortcut"], "0.9.94");
 });
 

@@ -13,8 +13,10 @@
 //     `--run liveCategories`, each declared playlist is downloaded and parsed as the app would.
 // It also prints the consent sheet's extra lines, the red ones marked, as the person will read them.
 // Exit code 0 = Kino would accept it; 1 = it wouldn't (the reasons are on stderr).
+import { INDEX_MAX_BYTES, PACK_LIMITS, relPathOk, resolvedListProblems } from "./packs-limits.mjs";
 import { sharedSecretWords } from "./shared.mjs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -124,6 +126,156 @@ export function consentLines(m, { authorFingerprint = null } = {}) {
   }
   // fetchHosts "any" at apiVersion 9 (Kino 0.9.55): PluginConsent.FETCH_HOSTS_LINE, in red.
   if (fetchAnyHost(m)) line(contract.manifest.fetchHosts.consentLine, true);
+  return out;
+}
+
+const MARKUP_EXT = new Set(["html", "htm", "svg", "xml", "xhtml"]);
+const LINK_TAG = /<([^\s<>/'"=]*:)?(link|iframe|frame|frameset|fencedframe|portal|object|embed)[\s/>]/;
+const MARKUP_REFUSED = ["srcdoc", "x-dns-prefetch-control", "<!entity", "<!attlist", "<?xml-stylesheet", "speculationrules"];
+const PAGE_EXT = new Set(["html", "htm", "svg", "xhtml", "js", "mjs"]);
+const PAGE_WARNINGS = [
+  [/<[^>]*\son[a-z]+\s*=/i, true, "an inline on…= handler never runs (Kino's CSP has no 'unsafe-inline'): use addEventListener"],
+  [/javascript:/i, false, "a javascript: URL never runs (Kino's CSP): use a click listener"],
+  [/document\s*\.\s*write(ln)?\s*\(/, false, "document.write throws in Kino: build the DOM with createElement or innerHTML"],
+  [/srcdoc/i, false, "srcdoc: Kino refuses it in served pages, and in scripts when its markup has a link or another srcdoc"],
+  [/responseType\s*=\s*["'`]document|responseXML/, false, "XMLHttpRequest documents are off in Kino (responseType \"document\" throws, responseXML is null): use DOMParser"],
+];
+
+/** What a game page or script does that Kino blocks at run time: warnings for the author, never a refusal. */
+export function pageWarnings(path, bytes) {
+  const ext = String(path).slice(String(path).lastIndexOf(".") + 1).toLowerCase();
+  if (!PAGE_EXT.has(ext)) return [];
+  const t = Buffer.from(bytes).toString("utf8"), markup = !ext.endsWith("js");
+  return PAGE_WARNINGS.filter(([re, onlyMarkup]) => (markup || !onlyMarkup) && re.test(t)).map(([, , m]) => `${path}: ${m}`);
+}
+
+/**
+ * Why Kino answers 403 for this game file, or null (the app's WebScreenOrigin.markupRefused, kept equal): a page's
+ * markup has no frame and no link element (preconnect/dns-prefetch links reach DNS whatever CSP says), no srcdoc, no XML entity,
+ * ATTLIST or xml-stylesheet, no DNS-prefetch switch, and no NUL, ESC or UTF-16 BOM (a byte search can't see through them).
+ */
+export function markupProblem(path, bytes) {
+  if (!MARKUP_EXT.has(String(path).slice(String(path).lastIndexOf(".") + 1).toLowerCase())) return null;
+  const why = (m) => `${path}: Kino refuses this page (${m})`;
+  if (bytes.includes(0) || bytes.includes(0x1b)) return why("it has a NUL or ESC byte: save it as UTF-8");
+  if (bytes.length >= 2 && ((bytes[0] === 0xfe && bytes[1] === 0xff) || (bytes[0] === 0xff && bytes[1] === 0xfe))) return why("it is UTF-16: save it as UTF-8");
+  const t = Buffer.from(bytes).toString("latin1").toLowerCase();
+  const tag = LINK_TAG.exec(t)?.[2];
+  if (tag === "link") return why("it has a <link> tag: a game page has none. Put CSS in <style> or @import it, fonts in @font-face");
+  if (tag) return why(`it has a <${tag}>: a game page has no frames, it is one document. Use canvas or DOM layers, and separate scenes to keep parts apart`);
+  const hit = MARKUP_REFUSED.find((w) => t.includes(w));
+  return hit ? why(`it has "${hit}", which could reach the network`) : null;
+}
+
+/** apiVersion 41, `screen.web`: the app's WebScreenParser rules, plus every declared file read from disk (size and sha256 must match). */
+export function webFilesProblems(dir, web, notes = []) {
+  const W = contract.manifest.screen.web, out = [];
+  if (web.index !== undefined && web.files !== undefined) return ["screen.web has both index and files: use one (the index for a bigger game, inline files for a small one)"];
+  let files = Array.isArray(web.files) ? web.files : null, packs = web.packs;
+  if (web.index !== undefined) {
+    const r = indexProblems(dir, web);
+    if (r.problems.length) return r.problems;
+    files = r.files;
+    packs = Array.isArray(web.packs) ? web.packs.map((p) => ({ ...p, files: r.packs[p?.id] })) : web.packs;
+  }
+  if (!files || files.length === 0) return ['screen.web.files is empty: run "npm run build" (node sdk/game/build-files.mjs .) to list game/ with sizes and hashes'];
+  if (files.length > W.maxFiles) out.push(`screen.web.files: ${files.length} files is over the ${W.maxFiles} Kino accepts`);
+  if (!W.orientations.includes(web.orientation ?? "any")) out.push(`screen.web.orientation "${web.orientation}" must be one of ${W.orientations.join(", ")}`);
+  const seen = new Set();
+  let total = 0;
+  for (const f of files) {
+    const p = f?.path;
+    if (!relPathOk(p)) { out.push(`screen.web.files: "${String(p).slice(0, 60)}" is not a relative path of letters, digits, "." "_" and "-"`); continue; }
+    if (seen.has(p.toLowerCase())) out.push(`${p}: listed twice (names are compared ignoring case)`);
+    seen.add(p.toLowerCase());
+    if (!W.extensions.includes(p.slice(p.lastIndexOf(".") + 1).toLowerCase())) out.push(`${p}: this extension is not allowed (${W.extensions.join(", ")})`);
+    if (!Number.isInteger(f.bytes) || f.bytes <= 0 || f.bytes > W.maxFileBytes) out.push(`${p}: bytes must be 1 to ${W.maxFileBytes}`);
+    if (typeof f.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(f.sha256)) out.push(`${p}: sha256 must be 64 lowercase hex characters`);
+    total += Number.isInteger(f.bytes) ? f.bytes : 0;
+    const file = join(dir, p);
+    if (!existsSync(file)) out.push(`${p}: not found on disk (declared in screen.web.files)`);
+    else {
+      const b = readFileSync(file);
+      if (b.length !== f.bytes || createHash("sha256").update(b).digest("hex") !== f.sha256) out.push(`${p}: size or sha256 differs from screen.web.files: run "npm run build" again (and sign again)`);
+      const refused = markupProblem(p, b);
+      if (refused) out.push(refused);
+      notes.push(...pageWarnings(p, b));
+    }
+  }
+  if (total > W.maxTotalBytes) out.push(`screen.web.files: ${total} bytes in total is over the ${W.maxTotalBytes} Kino accepts`);
+  // Kino compares the entry exactly (case included), after dropping a leading ./
+  if (typeof web.entry !== "string" || !files.some((f) => f?.path === web.entry.replace(/^\.\//, ""))) out.push(`screen.web.entry "${web.entry}" is not among screen.web.files (exactly, case included)`);
+  if (packs !== undefined) out.push(...packsProblems(dir, packs));
+  out.push(...resolvedListProblems(files, Array.isArray(packs) ? packs.filter((p) => p && typeof p.id === "string") : []));
+  return out;
+}
+
+/** `screen.web.index`: the file next to the manifest ({ path, bytes, sha256 }), its bytes and hash, and its content shape. Gives `{ problems, files, packs }`. */
+function indexProblems(dir, web) {
+  const ix = web.index, bad = (m) => ({ problems: [`screen.web.index: ${m}`] });
+  if (!ix || typeof ix !== "object" || Array.isArray(ix)) return bad("must be { path, bytes, sha256 }");
+  if (typeof ix.path !== "string" || !/^[A-Za-z0-9._-]+\.json$/.test(ix.path) || ix.path.startsWith(".")) return bad(`path "${String(ix.path).slice(0, 60)}" must be a .json file name next to kino-plugin.json`);
+  if (!Number.isInteger(ix.bytes) || ix.bytes <= 0 || ix.bytes > INDEX_MAX_BYTES) return bad(`bytes must be 1 to ${INDEX_MAX_BYTES}`);
+  if (typeof ix.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(ix.sha256)) return bad("sha256 must be 64 lowercase hex characters");
+  const file = join(dir, ix.path);
+  if (!existsSync(file)) return bad(`${ix.path} not found on disk: run "npm run build"`);
+  const b = readFileSync(file);
+  if (b.length !== ix.bytes || createHash("sha256").update(b).digest("hex") !== ix.sha256) return bad(`${ix.path}: size or sha256 differs from screen.web.index: run "npm run build" again (and sign again)`);
+  let idx;
+  try { idx = JSON.parse(b.toString("utf8")); } catch { return bad(`${ix.path} is not valid JSON`); }
+  if (!idx || !Array.isArray(idx.files)) return bad(`${ix.path} needs a "files" list`);
+  const packs = idx.packs ?? {};
+  if (typeof packs !== "object" || Array.isArray(packs)) return bad(`${ix.path}: "packs" must map pack ids to file lists`);
+  const declared = new Set(Array.isArray(web.packs) ? web.packs.map((p) => p?.id) : []);
+  const out = [];
+  for (const id of Object.keys(packs)) if (!declared.has(id)) out.push(`screen.web.index: ${ix.path} lists files for pack "${id}", which screen.web.packs does not declare`);
+  if (Array.isArray(web.packs)) for (const p of web.packs) {
+    if (p && "files" in p) out.push(`screen.web.packs "${String(p.id).slice(0, 40)}": with an index the files belong in ${ix.path}, not in the manifest`);
+    else if (p && typeof p.id === "string" && !Array.isArray(packs[p.id])) out.push(`screen.web.index: ${ix.path} has no files for pack "${p.id}"`);
+  }
+  return { problems: out, files: idx.files, packs };
+}
+
+/** `screen.web.packs` (downloadable chapters): ids, titles, prefetch, caps, and every file read from `packs/<id>/` on disk. */
+function packsProblems(dir, packs) {
+  const W = contract.manifest.screen.web, L = PACK_LIMITS, out = [];
+  if (!Array.isArray(packs)) return ["screen.web.packs must be a list of packs"];
+  if (packs.length > L.maxPacks) out.push(`screen.web.packs: ${packs.length} packs is over the ${L.maxPacks} Kino accepts`);
+  const ids = new Set();
+  let all = 0;
+  for (const pack of packs) {
+    const id = pack?.id, at = `screen.web.packs "${String(id).slice(0, 40)}"`;
+    if (typeof id !== "string" || !L.idPattern.test(id)) { out.push(`${at}: the id may use only ${L.idText}`); continue; }
+    if (ids.has(id)) out.push(`${at}: listed twice`);
+    ids.add(id);
+    if (!L.prefetch.includes(pack.prefetch ?? "none")) out.push(`${at}: prefetch "${pack.prefetch}" must be one of ${L.prefetch.join(", ")}`);
+    if (!pack.title || typeof pack.title.es !== "string" || typeof pack.title.en !== "string" || !pack.title.es || !pack.title.en) out.push(`${at}: title needs a text in es and en`);
+    const files = Array.isArray(pack.files) ? pack.files : [];
+    if (files.length === 0) { out.push(`${at}: the pack has no files: run "npm run build" (packs/${id}/ listed by node sdk/game/build-files.mjs .)`); continue; }
+    const seen = new Set();
+    let total = 0;
+    for (const f of files) {
+      const p = f?.path, shown = `packs/${id}/${String(p).slice(0, 60)}`;
+      if (!relPathOk(p)) { out.push(`${at}: "${String(p).slice(0, 60)}" is not a relative path of letters, digits, "." "_" and "-"`); continue; }
+      if (seen.has(p.toLowerCase())) out.push(`${shown}: listed twice (names are compared ignoring case)`);
+      seen.add(p.toLowerCase());
+      if (!W.extensions.includes(p.slice(p.lastIndexOf(".") + 1).toLowerCase())) out.push(`${shown}: this extension is not allowed (${W.extensions.join(", ")})`);
+      if (!Number.isInteger(f.bytes) || f.bytes <= 0 || f.bytes > W.maxFileBytes) out.push(`${shown}: bytes must be 1 to ${W.maxFileBytes}`);
+      if (typeof f.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(f.sha256)) out.push(`${shown}: sha256 must be 64 lowercase hex characters`);
+      total += Number.isInteger(f.bytes) ? f.bytes : 0;
+      const file = join(dir, "packs", id, p);
+      if (!existsSync(file)) out.push(`${shown}: not found on disk (declared in screen.web.packs)`);
+      else {
+        const b = readFileSync(file);
+        if (b.length !== f.bytes || createHash("sha256").update(b).digest("hex") !== f.sha256) out.push(`${shown}: size or sha256 differs from screen.web.packs: run "npm run build" again (and sign again)`);
+        const refused = markupProblem(shown, b);
+        if (refused) out.push(refused);
+      }
+    }
+    if (total > L.maxPackBytes) out.push(`${at}: ${total} bytes is over the ${L.maxPackBytes} bytes a pack may have`);
+    all += total;
+  }
+  if (all > L.maxTotalBytes) out.push(`screen.web.packs: ${all} bytes in all packs is over the ${L.maxTotalBytes} Kino accepts`);
   return out;
 }
 
@@ -494,7 +646,9 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   let authorFingerprint = null;
   // Task 8c: an enhancement Kino can't apply never refuses the plugin (it runs as its base manifest says, the app logs why),
   // so here it is a problem the author must see before publishing.
-  for (const d of m.enhancementsDropped) problems.push(`kino-plugin.json: ${d}: Kino ignores this enhancement and runs the plugin as its apiVersion ${m.apiVersion} says`);
+  // apiVersion 42: devices under a key below 42 is a warning (the plugin shows everywhere), every other drop a problem.
+  const devicesDrop = contract.manifest.enhancements.dropped.devicesNeedsApi.replace("{min}", String(contract.manifest.devices.apiVersion));
+  for (const d of m.enhancementsDropped) (d.endsWith(devicesDrop) ? warnings : problems).push(`kino-plugin.json: ${d}: Kino ignores this enhancement and runs the plugin as its apiVersion ${m.apiVersion} says`);
   if (m.enhancementsApplied.length) {
     const E = contract.manifest.enhancements;
     // An enhancement's settings REPLACE the list: a key it leaves out exists only on an older Kino (values sync by key).
@@ -613,7 +767,7 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
     try { binding = repo ? normalizeBinding(repo) : bindingFromGit(dir); } catch (e) { problems.push(e.message); }
     if (!binding) {
       notes.push("No sé desde qué repositorio se instalará (usa --repo owner/repo[/carpeta]): la firma no se comprobó aquí; Kino la comprueba al instalar.");
-    } else if (!verifyEntry(m.signature, readFileSync(entry), binding, m.id, m.version)) {
+    } else if (!verifyEntry(m.signature, readFileSync(entry), binding, m.id, m.version, m, (f) => readFileSync(join(dir, f)))) {
       problems.push(`signature: ${sg.badSignatureMessage} (for ${binding}). Sign again: node sdk/seal.mjs --sign --repo ${binding}`);
     }
   }
@@ -623,7 +777,7 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   for (const why of protocol.problems) problems.push(`kino-plugin.json: ${why}`);
   warnings.push(...protocolWarnings(JSON.parse(manifestText)));
   if (protocol.provides.length) notes.push(`provides: this plugin opens ${protocol.provides.map((d) => `"${d.name}" (${[...Object.keys(d.calls), ...Object.keys(d.streams)].map((n) => `proto_${d.name}_${n}`).join(", ") || "no calls"})`).join(", ")}: each call or stream is an export of that name; Kino validates its argument against "in" and its answer against "out"`);
-  if (protocol.consumes.length) notes.push(`consumes: kino.plugins.call(${protocol.consumes.map((u) => `"${u.alias}"`).join(" | ")}, call, arg) asks ${protocol.consumes.map((u) => u.repo).join(", ")} through Kino; it rejects with an error whose code is ${contract.protocol.errorCodes.join(", ")}: handle provider_missing (the person may not have installed it; see recommends and go.installPlugin). Try it: node sdk/run.mjs --provider <provider folder> <this folder> screenEvent <name>`);
+  if (protocol.consumes.length) notes.push(`consumes: kino.plugins.call(${protocol.consumes.map((u) => `"${u.alias}"`).join(" | ")}, call, arg) asks ${protocol.consumes.map((u) => u.repo).join(", ")} through Kino; it rejects with an error whose code is ${contract.protocol.errorCodes.join(", ")}: handle provider_missing (the person may not have installed it; see recommends and go.installPlugin). ${m.screen?.web ? "The game's page asks it itself with the page's kino.plugins.call (web-canvas.md, kino.plugins), right after the person's press so the provider may treat it as their action" : "Try it: node sdk/run.mjs --provider <provider folder> <this folder> screenEvent <name>"}`);
   // apiVersion 9's player panel button and settings layout: below it Kino ignores both fields, so the author is told.
   const layoutDrops = [];
   const declared = JSON.parse(manifestText);
@@ -711,6 +865,12 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   if (m.apiVersion < screenApi && declared.screen !== undefined) {
     notes.push(`"screen" needs apiVersion ${screenApi} (Kino ${contract.apiVersionFromApp[String(screenApi)]}): at apiVersion ${m.apiVersion} Kino ignores it. To offer it to newer Kinos without cutting older ones off, put it in "enhancements": { "${screenApi}": { "capabilities": ["screen"], "screen": { … } } }`);
   }
+  // apiVersion 42 devices: below it Kino ignores a top-level one and shows the plugin on every platform.
+  const devicesApi = contract.manifest.devices.apiVersion;
+  if (m.apiVersion < devicesApi && declared.devices !== undefined) {
+    warnings.push(`"devices" needs apiVersion ${devicesApi} (Kino ${contract.apiVersionFromApp[String(devicesApi)]}): at apiVersion ${m.apiVersion} Kino ignores it and shows the plugin on every platform. Put it in "enhancements": { "${devicesApi}": { "devices": ${JSON.stringify(declared.devices)} } } or raise apiVersion`);
+  }
+  if (m.devices) notes.push(`devices ${m.devices.join(", ")}: Kino hides this plugin on any other platform (store, install, sync, menus)${m.apiVersion < devicesApi ? `; a Kino before ${contract.apiVersionFromApp[String(devicesApi)]} shows it everywhere` : ""}`);
   const slotApi = contract.playerSlot.apiVersion;
   if (m.apiVersion < slotApi && declared.slot !== undefined) {
     notes.push(`"slot" needs apiVersion ${slotApi} (Kino ${contract.apiVersionFromApp[String(slotApi)]}): at apiVersion ${m.apiVersion} Kino ignores it. To offer it to newer Kinos without cutting older ones off, put it in "enhancements": { "${slotApi}": { "capabilities": ["playerSlot"], "slot": { … } } }`);
@@ -747,6 +907,9 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
     }
     // The screen's own timers: Kino drops a bad one (never refuses the plugin) and says so in the plugin's log.
     if (m.screen.every !== undefined) for (const line of checkScreenTimers(m.screen.every).dropped) notes.push(`screen.every: Kino logs ${line}`);
+    if (m.screen.web) problems.push(...webFilesProblems(dir, m.screen.web, notes));
+    // storageLarge turns the page's kino.storage (and localStorage) into the device-only store: a game's saves would stop syncing.
+    if (m.screen.web && (m.capabilities || []).includes("storageLarge")) warnings.push("screen.web with storageLarge: the page's kino.storage and localStorage become the 16 MB device-only store, so the game's saves and records never sync between the person's devices and are not in backups. Keep saves in a plugin without storageLarge, or treat them as a local cache");
   }
   if (m.settingsLayout !== undefined && m.apiVersion >= contract.manifest.settingsLayout.apiVersion) {
     // Kino ignores an unknown or repeated setting and still shows the form; here it is a mistake in the manifest, so it fails.

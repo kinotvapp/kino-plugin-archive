@@ -1,0 +1,20 @@
+{
+  "width": 32,
+  "height": 32,
+  "columns": 2,
+  "rows": 2,
+  "padding": 0,
+  "fps": 10,
+  "durations": [100, 100, 200, 100],
+  "pivot": { "x": 0.5, "y": 0.5 },
+  "tags": [
+    { "name": "run", "from": 0, "to": 3, "direction": "forward" },
+    { "name": "blink", "from": 1, "to": 2, "direction": "pingpong" }
+  ],
+  "frames": [
+    { "index": 0, "x": 0, "y": 0, "w": 16, "h": 16, "durationMs": 100 },
+    { "index": 1, "x": 16, "y": 0, "w": 16, "h": 16, "durationMs": 100 },
+    { "index": 2, "x": 0, "y": 16, "w": 16, "h": 16, "durationMs": 200 },
+    { "index": 3, "x": 16, "y": 16, "w": 16, "h": 16, "durationMs": 100 }
+  ]
+}

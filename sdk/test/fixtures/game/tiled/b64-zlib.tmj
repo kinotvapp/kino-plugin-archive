@@ -1,0 +1,34 @@
+{
+ "type": "map",
+ "orientation": "orthogonal",
+ "infinite": false,
+ "width": 2,
+ "height": 2,
+ "tilewidth": 8,
+ "tileheight": 8,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "e",
+   "tilewidth": 8,
+   "tileheight": 8,
+   "columns": 2,
+   "tilecount": 4,
+   "image": "e.png",
+   "imagewidth": 16,
+   "imageheight": 16
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "l",
+   "type": "tilelayer",
+   "width": 2,
+   "height": 2,
+   "encoding": "base64",
+   "compression": "zlib",
+   "data": "eJxjZGBgYGJgYGBmgAAAAFAABw=="
+  }
+ ]
+}

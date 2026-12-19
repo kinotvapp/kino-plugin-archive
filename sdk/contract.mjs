@@ -70,7 +70,10 @@ export function requiredExports(caps, settings = [], manifest = {}) {
     ...(settings.some((s) => s && (s.type === "status" || s.type === "qr")) ? [ui.status] : []),
     ...(settings.some((s) => s && s.type === "action") ? [ui.action] : []),
   ];
-  return [...new Set([...caps.flatMap((c) => contract.capabilities.exports[c] || (contract.capabilities.declarative.includes(c) ? [] : [c])), ...fromSettings, ...(manifest.section ? [contract.manifest.section.export] : []), ...(manifest.panel ? [contract.manifest.panel.exports.panel] : []), ...(manifest.setup ? Object.values(contract.manifest.setup.exports) : []), ...(manifest.pluginStore?.mode === "live" ? contract.kinoStore.liveExports : []), ...((manifest.screen?.replaces || []).includes("categories") ? [contract.output.categories.export] : [])])];
+  const all = [...new Set([...caps.flatMap((c) => contract.capabilities.exports[c] || (contract.capabilities.declarative.includes(c) ? [] : [c])), ...fromSettings, ...(manifest.section ? [contract.manifest.section.export] : []), ...(manifest.panel ? [contract.manifest.panel.exports.panel] : []), ...(manifest.setup ? Object.values(contract.manifest.setup.exports) : []), ...(manifest.pluginStore?.mode === "live" ? contract.kinoStore.liveExports : []), ...((manifest.screen?.replaces || []).includes("categories") ? [contract.output.categories.export] : [])])];
+  // A screen.web screen is a page: it exports no screen / screenEvent (the app subtracts them too).
+  const S = contract.manifest.screen.exports;
+  return manifest.screen?.web ? all.filter((f) => f !== S.screen && f !== S.event) : all;
 }
 
 /** PluginManifest.kt's refusals for the `screen` field (apiVersion 14). */
@@ -699,6 +702,8 @@ function enhance(json, key, block, current, opts, exports) {
   if (block === null || typeof block !== "object" || Array.isArray(block)) return E.dropped.blockNotObject;
   const extra = Object.keys(block).filter((k) => !E.fields.includes(k)).sort()[0];
   if (extra !== undefined) return E.dropped.badField.replace("{field}", shownKey(extra));
+  // apiVersion 42: devices in a block keyed below 42 (that Kino would ignore it): the block is dropped, with this reason.
+  if (has(block, "devices") && key < contract.manifest.devices.apiVersion) return E.dropped.devicesNeedsApi.replace("{min}", String(contract.manifest.devices.apiVersion));
   const candidate = { ...json };
   if (has(block, "capabilities")) {
     const added = block.capabilities;
@@ -718,6 +723,7 @@ function enhance(json, key, block, current, opts, exports) {
   if (has(block, "slot")) candidate.slot = block.slot;
   if (has(block, "openFrom")) candidate.openFrom = block.openFrom;
   if (has(block, "setup")) candidate.setup = block.setup;
+  if (has(block, "devices")) candidate.devices = block.devices;
   candidate.apiVersion = key;
   const r = validateManifestObject(candidate, opts);
   if (!r.ok) return `${r.field}: ${r.message}`;
@@ -748,6 +754,7 @@ function enhance(json, key, block, current, opts, exports) {
     slot: has(block, "slot") ? r.manifest.slot : current.slot,
     openFromRoutes: has(block, "openFrom") ? r.manifest.openFromRoutes : current.openFromRoutes,
     setup: has(block, "setup") ? r.manifest.setup : current.setup,
+    devices: has(block, "devices") ? r.manifest.devices : current.devices,
     enhancementsApplied: [...current.enhancementsApplied, key],
   };
   // Task 18 (G13): the apiVersion the settings list was read at (the block's key when it carried one); kept out of the manifest's
@@ -1137,6 +1144,8 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
         label, ...(labelEn ? { labelEn } : {}), ...(icon !== null && inMenu ? { icon } : {}), ...(iconFile !== null && inMenu ? { iconFile } : {}), menuOpens, adult: sc.adult === true, settingsIn,
         ...(sc.every !== undefined && sc.every !== null ? { every: sc.every } : {}), opensFrom, ...(settingsButton !== null ? { settingsButton } : {}),
         ...(replaces.length > 0 ? { replaces } : {}),
+        // apiVersion 41: the local page; validate.mjs checks its files on disk (the app's WebScreenParser reads the whole block).
+        ...(o.apiVersion >= m.screen.web.apiVersion && sc.web && typeof sc.web === "object" ? { web: sc.web } : {}),
       };
     }
   }
@@ -1277,7 +1286,7 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
   // A themes-only plugin (no capabilities) reaches nothing: it needs no host and no url setting. Nor does a screen-only consumer
   // (apiVersion 20, owner decision: contract.protocol.screenOnlyConsumer): it is no source, and with no host its fetch is refused
   // unless it declares fetchHosts "any" or a url setting.
-  if (hosts.length === 0 && !(themesOnly && caps.every((c) => c === "screen") && (o.settings || []).length === 0) && !(providesOnly && (o.settings || []).length === 0) && !isScreenOnlyConsumer(o) && !(o.settings || []).some((x) => x.type === "url" || (x.type === "list" && Array.isArray(x.fields) && x.fields.some((f) => f.type === "url")))) {
+  if (hosts.length === 0 && !(themesOnly && caps.every((c) => c === "screen") && (o.settings || []).length === 0) && !(providesOnly && (o.settings || []).length === 0) && !isScreenOnlyConsumer(o) && !isWebGame(o) && !(o.settings || []).some((x) => x.type === "url" || (x.type === "list" && Array.isArray(x.fields) && x.fields.some((f) => f.type === "url")))) {
     return bad("hosts", 'The "hosts" field can only be empty if the plugin has a setting of type "url"');
   }
   // apiVersion 11, `externalResolver`: the app a plugin hands its `external` answers to and the ways to get it (ManifestParser.parseExternalResolver).
@@ -1314,6 +1323,12 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
     pluginStore = parseStoreBlock(o[contract.kinoStore.field]);
     if (!pluginStore) return bad(contract.kinoStore.field, contract.kinoStore.badMessage);
   }
+  // apiVersion 42, `devices` (ManifestParser.devicesOf): the platforms the plugin is for; ignored below it.
+  let devices = null;
+  if (o.apiVersion >= m.devices.apiVersion && has(o, "devices")) {
+    devices = devicesOf(o.devices);
+    if (!devices) return bad("devices", m.devices.badMessage);
+  }
   // Judged on what the app honours: below its apiVersion a field is ignored, so it forbids nothing there.
   if (catalogOnly) {
     const playback = { streamHosts: streamHostsAny, browser: browser && !browserPages };
@@ -1337,7 +1352,21 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
   if (pluginStore) out.pluginStore = pluginStore; else delete out.pluginStore;
   // `signature` only where the app reads it (apiVersion 5+): an ignored one is dropped, as the app drops it.
   if (!signed) delete out.signature;
+  // apiVersion 42: the parsed `devices` (Kino's order), null = every platform; an ignored one (below 42) is null too.
+  out.devices = devices;
   return { ok: true, manifest: out };
+}
+
+/** ManifestParser.devicesOf: a non-empty list of different known devices (contract.manifest.devices.values), in that order, or null. */
+export function devicesOf(v) {
+  const known = contract.manifest.devices.values;
+  if (!Array.isArray(v) || v.length === 0 || new Set(v).size !== v.length || !v.every((d) => known.includes(d))) return null;
+  return known.filter((d) => v.includes(d));
+}
+
+/** PluginManifest.availableOn: whether the parsed manifest [m] is for a device of [kind] ("phone", "tv" or "desktop"). */
+export function availableOn(m, kind) {
+  return !m.devices || m.devices.includes(kind);
 }
 
 /** The functions of the `pluginStore` capability (contract.kinoStore): storeSync, and a live store's storeList and storeSearch. */
@@ -2104,11 +2133,11 @@ function items(list, max, ctx, drop) {
  * The app's PluginOutput.screenItems: the items of a plugin screen's title components (apiVersion 14 allows every item
  * kind and `adult`), read by the same item parser as `home` rows, with its drop lines; at most [max].
  */
-export function screenItems(list, max, drop, allowSeries = true, allowOrigin = false) {
+export function screenItems(list, max, drop, allowSeries = true, allowOrigin = false, imageRefs = false) {
   // A poster or backdrop follows the Home rule (imageVerdict: http or https on a public host, never the home network), so an IPTV
   // panel's http channel logo shows (additive, contract.manifest.screen.httpImages; https only before); a refused one is blank and
   // Kino's placeholder shows. The node's headers never go with an http picture.
-  return items(list, max, { allowSeries, allowLive: true, allowAudio: true, allowAdult: true, servers: [], allowOrigin }, drop);
+  return items(list, max, { allowSeries, allowLive: true, allowAudio: true, allowAdult: true, servers: [], allowOrigin, imageRefs }, drop);
 }
 
 /**
@@ -2692,13 +2721,20 @@ export function segmentSkip(segments) {
  * track and wins over a `url` on the same entry: it needs `format` vtt or srt and at most maxSubtitleTextBytes UTF-8 bytes or it is
  * dropped, and its url is "" (no host check). Any other entry stays or goes by [sideOk] on its url, as before.
  */
+/** A subtitle's `format` as the app's PluginOutput.subtitleFormat reads it: vtt/srt/ass/ssa in any case ("VTT"), "WebVTT" as vtt; else "". */
+function subtitleFormat(f) {
+  const v = typeof f === "string" ? f.trim().toLowerCase().replace(/^web/, "") : "";
+  return ["vtt", "srt", "ass", "ssa"].includes(v) ? v : "";
+}
+
 function streamSubtitles(value, sideOk) {
   const out = [];
   for (const s of (Array.isArray(value) ? value : []).slice(0, o().maxSubtitles)) {
     if (s && typeof s.text === "string" && s.text.trim()) {
-      if ((s.format !== "vtt" && s.format !== "srt") || Buffer.byteLength(s.text, "utf8") > o().maxSubtitleTextBytes) continue;
+      const format = subtitleFormat(s.format);
+      if ((format !== "vtt" && format !== "srt") || Buffer.byteLength(s.text, "utf8") > o().maxSubtitleTextBytes) continue;
       const lang = typeof s.lang === "string" || typeof s.lang === "number" ? String(s.lang).trim().slice(0, 20) : "";
-      out.push({ lang: lang || "und", url: "", format: s.format, text: s.text });
+      out.push({ lang: lang || "und", url: "", format, text: s.text });
     } else if (sideOk(s && s.url, "the subtitle")) out.push(s);
   }
   return out;
@@ -2720,7 +2756,8 @@ function subtitleTracks(value, { manifest, servers }, drop) {
     if (out.some((t) => t.url === s.url)) continue;
     const text = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
     const track = { lang: text(s.lang, 20) || "und", url: s.url };
-    if (["vtt", "srt", "ass", "ssa"].includes(s.format)) track.format = s.format;
+    const format = subtitleFormat(s.format);
+    if (format) track.format = format;
     const label = text(s.label, o().maxSubtitleLabelChars);
     if (label) track.label = label;
     if (s.translated === true) track.translated = true;
@@ -3967,6 +4004,13 @@ export function isScreenOnlyConsumer(o) {
   if (caps.length === rule.capabilities.length && rule.capabilities.every((c) => caps.includes(c))) return true;
   // apiVersion 31 (rule.extrasApiVersion): screen plus some of rule.extras (schedule, manage) is one too.
   return o.apiVersion >= rule.extrasApiVersion && caps.includes("screen") && caps.every((c) => c === "screen" || rule.extras.includes(c));
+}
+
+/** A local screen.web page (apiVersion 41) whose capabilities are exactly contract.manifest.screen.web.noHostsCapabilities reaches nothing: it may declare `"hosts": []` (ManifestParser.isWebGame). */
+function isWebGame(o) {
+  const w = contract.manifest.screen.web;
+  return o.apiVersion >= w.apiVersion && !!o.screen?.web && typeof o.screen.web === "object" && Array.isArray(o.capabilities) &&
+    new Set(o.capabilities).size === w.noHostsCapabilities.length && w.noHostsCapabilities.every((c) => o.capabilities.includes(c));
 }
 
 /** A non-empty `provides` object (the raw shape; the blocks are validated properly by protocol.mjs). */

@@ -1,0 +1,23 @@
+# Kino plugins: the complete authoring guide, for AI assistants
+Source: https://kinotvapp.github.io/kino-plugins/ (English pages, in site order).
+<!-- file: AGENTS.md -->
+<!-- page: https://kinotvapp.github.io/kino-plugins/en/manifest/ (docs/manifest.en.md) -->
+# The manifest
+Every plugin ships a kino-plugin.json describing its id, name and hosts.
+## Sealed secrets
+A secret is encrypted with seal.mjs so only Kino can read it.
+Never ship plaintext tokens in the manifest.
+## Hosts
+List every host the plugin may call.
+<!-- page: https://kinotvapp.github.io/kino-plugins/en/kino-api/ (docs/kino-api.en.md) -->
+# The `kino` API
+The kino object is the plugin's window to the app.
+## kino.fetch
+Performs an HTTP request to a declared host. Sealed secrets only go to declared hosts.
+```
+# not a heading
+```
+## kino.log
+Writes a line to the log.
+## Tokens (apiVersion 4) { #tokens }
+Body about tokens.

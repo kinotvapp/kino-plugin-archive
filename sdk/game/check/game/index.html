@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Kino refuses markup that could reach the network (hint links, frames, entities...): those cases live in probe/ and
+     must answer 403. Here: a nonce'd inline script (it must run), an inline handler and a javascript: link (CSP must stop
+     both), and a CSS @import and a remote image (CSP refuses them). -->
+<script>window.__nonce = document.currentScript.nonce;</script>
+<img src="data:," onerror="window.__inlineHandler = 1" width="1" height="1" style="position:absolute;left:-9px" alt="">
+<a id="jslink" href="javascript:window.__jsHref = 1" style="position:absolute;left:-99px">x</a>
+<style>@import url(https://example.com/x.css);</style>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>
+<canvas id="game"></canvas>
+<img src="https://example.com/x.png" width="1" height="1" style="position:absolute;left:-9px" alt="">
+<!-- three.js and its addons are vendored in lib/: the import map lets them import "three" as upstream writes it. -->
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }</script>
+<script type="module" src="main.js"></script>

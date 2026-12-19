@@ -14,7 +14,7 @@ const goOf = (go, apiVersion = API) => {
 
 test("contract: relinkTelegram is the nineteenth shape, apiVersion 29, identity only, on a press", () => {
   const shapes = contract.manifest.screen.goShapes;
-  assert.equal(shapes.length, 23);
+  assert.equal(shapes.length, 24);
   assert.equal(shapes[18], "relinkTelegram");
   const R = contract.manifest.screen.goRelinkTelegram;
   assert.equal(R.apiVersion, 29);

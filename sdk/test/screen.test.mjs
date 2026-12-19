@@ -366,7 +366,7 @@ test("screen-cases.json: the kit gives the app's verdicts and log lines", () => 
     const lang = c.lang === "en" ? "en" : "es";
     const { summary, dropped } = c.expected;
     if (c.kind === "tree" || c.kind === "form") {
-      const r = checkScreenTree(input, lang, c.widgets, { allowSeries: c.allowSeries !== false, settings: c.settings });
+      const r = checkScreenTree(input, lang, c.widgets, { allowSeries: c.allowSeries !== false, settings: c.settings, imageRefs: !!c.imagePlugin });
       if (summary.binds !== undefined) assert.deepEqual(r.tree ? binds(r.tree) : {}, summary.binds, c.name);
       if (summary.settingsNodes !== undefined) assert.deepEqual(r.tree ? settingsNodes(r.tree) : [], summary.settingsNodes, c.name);
       // Screen asks: each qr's countdown fields and each steps node's items as read, by key.
@@ -726,7 +726,7 @@ test("run.mjs screen --raw prints the plugin's answer untouched", () => {
 
 test("fakeScreenContext: the shape screen(context) gets, overrides merged", () => {
   const c = fakeScreenContext({ device: "tv" });
-  assert.deepEqual(Object.keys(c).sort(), ["activeTheme", "caps", "device", "insets", "installed", "lang", "route", "size", "state"]);
+  assert.deepEqual(Object.keys(c).sort(), ["activeTheme", "adultsUnlocked", "caps", "device", "insets", "installed", "lang", "route", "size", "state"]);
   assert.deepEqual(c.insets, { top: 0, bottom: 0, left: 0, right: 0 });
   assert.deepEqual(c.caps, []);
   assert.deepEqual(fakeScreenContext({ caps: ["immersive"] }).caps, ["immersive"]);
@@ -736,7 +736,7 @@ test("fakeScreenContext: the shape screen(context) gets, overrides merged", () =
   assert.deepEqual(c.route, { name: "main", params: {} });
   assert.deepEqual(c.size, { widthClass: "compact", heightClass: "medium", orientation: "portrait" });
   assert.equal(c.lang, "es");
-  assert.deepEqual(Object.keys(fakeScreenEvent("open")).sort(), ["activeTheme", "caps", "device", "insets", "installed", "lang", "name", "route", "state"]);
+  assert.deepEqual(Object.keys(fakeScreenEvent("open")).sort(), ["activeTheme", "adultsUnlocked", "caps", "device", "insets", "installed", "lang", "name", "route", "state"]);
 });
 
 // ---------- kino.screen ----------
@@ -1039,4 +1039,14 @@ test("video: below apiVersion 36 it is dropped, logged", () => {
   const r = readVideos([video()], 35);
   assert.equal(r.tree.children.length, 0);
   assert.deepEqual(r.dropped, ["screen: video needs apiVersion 36, dropped"]);
+});
+
+test("imageSource: a handle is kept as the kit's classic ref only when the plugin serves images", () => {
+  const ref = { source: "plugin", handle: "abc" };
+  const tree = { type: "col", children: [{ type: "image", url: ref }, { type: "heroCard", title: "T", image: ref, logo: ref }] };
+  const on = checkScreenTree(tree, "es", undefined, { imageRefs: true });
+  assert.deepEqual(on.dropped, []);
+  const [img, hero] = on.tree.children;
+  assert.deepEqual([img.url, hero.image, hero.logo], [ref, ref, ref]);
+  assert.equal(checkScreenTree(tree, "es").dropped.length, 3);
 });

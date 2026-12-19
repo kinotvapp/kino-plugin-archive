@@ -161,7 +161,7 @@ import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseSlotFrame, slotActionRequest, slotBareContext, slotContext, slotForeignContext, slotLiveContext } from "./slot.mjs";
-import { checkOutput, checkSettingsOutput, contract, featureApiVersion, liveChannelGoOf, liveChannelGoRefusal, syncProviderGoRefusal, markSearchHits, maskSetPasswords, prepareNote, prepareWarnings, readRangeProblem, segmentSkip, STORE_FUNCTIONS, validateManifest } from "./contract.mjs";
+import { allowsImageRefs, checkOutput, checkSettingsOutput, contract, featureApiVersion, liveChannelGoOf, liveChannelGoRefusal, syncProviderGoRefusal, markSearchHits, maskSetPasswords, prepareNote, prepareWarnings, readRangeProblem, segmentSkip, STORE_FUNCTIONS, validateManifest } from "./contract.mjs";
 import { contrast, formatRatio, resolvePalette } from "./palette.mjs";
 import { askImage, askRead, createKino, errorReport, signingLane } from "./kino-shim.mjs";
 import { loadPlugin, missingGlobalLines, scanMissingGlobals } from "./sandbox.mjs";
@@ -569,7 +569,7 @@ async function main() {
         }
         const end = refused ?? simulateStream(spec, process.env.KINO_STREAM_SSE);
         stderr(`· simulated stream: ${JSON.stringify(end)}`);
-        const done = fakeScreenEvent(out.stream.done, { arg: end, value: end, state: request.context.state, route: request.context.route, device: request.context.device, lang: request.context.lang, activeTheme: request.context.activeTheme, installed: request.context.installed, caps: request.context.caps });
+        const done = fakeScreenEvent(out.stream.done, { arg: end, value: end, state: request.context.state, route: request.context.route, device: request.context.device, lang: request.context.lang, activeTheme: request.context.activeTheme, installed: request.context.installed, caps: request.context.caps, adultsUnlocked: request.context.adultsUnlocked });
         const next = await kitScreenCall.run({ press: false, tick: false }, () => callScreen(plugin, "screenEvent", { context: request.context, event: done }));
         saveTape();
         process.stdout.write(`--- ${out.stream.done}\n`);
@@ -1131,6 +1131,17 @@ export function addShortcutGoLine(go, event) {
   return true;
 }
 
+/** Additive: what the app does with a `go.adultUnlock` in [go]: refused (said, false) without the person's own press; else Kino's own 18+ code prompt. */
+export function adultUnlockGoLine(go, event) {
+  if (!go?.adultUnlock) return false;
+  if (event === null || event.name === "open" || event.trigger === "change") {
+    stderr("· dropped: go.adultUnlock: only the person's own tap asks for Kino's 18+ code");
+    return false;
+  }
+  stderr("· go.adultUnlock: Kino shows its own 18+ code prompt (nothing if already unlocked); on the right code `screen` is asked again with adultsUnlocked: true");
+  return true;
+}
+
 /**
  * apiVersion 18: what the app does with a `go.useTheme` in [go] from [manifest]'s plugin for [event] (null: not an event), its
  * screen's [activeTheme] as the call said it: refused (said, false) without the person's press, for a theme that is not the
@@ -1314,7 +1325,7 @@ export function screenRequest(fn, rest, { context = null, state = null, recommen
   if (value !== undefined) {
     try { parsed = JSON.parse(value); } catch (e) { throw new Error(`the value must be JSON: ${e.message}`); }
   }
-  return { context: ctx, event: fakeScreenEvent(String(name), { arg: arg === undefined || arg === "" ? undefined : String(arg), value: parsed, state: ctx.state, route: ctx.route, device: ctx.device, lang: ctx.lang, activeTheme: ctx.activeTheme, installed: ctx.installed, caps: ctx.caps }) };
+  return { context: ctx, event: fakeScreenEvent(String(name), { arg: arg === undefined || arg === "" ? undefined : String(arg), value: parsed, state: ctx.state, route: ctx.route, device: ctx.device, lang: ctx.lang, activeTheme: ctx.activeTheme, installed: ctx.installed, caps: ctx.caps, adultsUnlocked: ctx.adultsUnlocked }) };
 }
 
 /** The plugin's export called with the app's arguments: `screen(context)` or `screenEvent(event)`, within the app's 20 s. */
@@ -1359,7 +1370,7 @@ export function simulateStream(stream, sse) {
 function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}, event = null, out = {}) {
   const lang = langOf(context);
   // As the app: a series title is kept only from a plugin that declares episodes; binds and config meet its settings.
-  const opts = { allowSeries: (manifest?.capabilities ?? []).includes("episodes"), settings: manifest?.settings ?? [], apiVersion: manifest ? featureApiVersion(manifest) : undefined };
+  const opts = { allowSeries: (manifest?.capabilities ?? []).includes("episodes"), settings: manifest?.settings ?? [], apiVersion: manifest ? featureApiVersion(manifest) : undefined, imageRefs: manifest ? allowsImageRefs(manifest) : false };
   if (fn === "screen") {
     const checked = checkScreenTree(answer, lang, undefined, opts);
     checked.dropped.forEach((d) => stderr(`· dropped: ${d}`));
@@ -1385,6 +1396,7 @@ function printScreenAnswer(fn, answer, context, manifest, writeConfig = () => {}
   if (checked.answer.go?.installPlugin && !installPluginGoLine(checked.answer.go, event)) delete checked.answer.go;
   if (checked.answer.go?.applyImageTheme && !applyImageThemeGoLine(checked.answer.go, event)) delete checked.answer.go;
   if (checked.answer.go?.addShortcut && !addShortcutGoLine(checked.answer.go, event)) delete checked.answer.go;
+  if (checked.answer.go?.adultUnlock && !adultUnlockGoLine(checked.answer.go, event)) delete checked.answer.go;
   // As the app (Task 8m, 8s): a change's go.titleByIds or go.url is dropped; only the person's own tap opens one.
   const go = checked.answer.go;
   if (event && event.trigger === "change" && go && (go.titleByIds || go.url)) {

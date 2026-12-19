@@ -1,0 +1,10 @@
+{
+  "name": "kino-dev-enginecheck",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node sdk/game/build-files.mjs .",
+    "sign": "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo your-user/your-repo",
+    "validate": "node sdk/validate.mjs ."
+  }
+}

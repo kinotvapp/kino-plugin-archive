@@ -14,7 +14,7 @@ const press = (fn, f) => kitCall.run(fn, () => kitScreenCall.run({ press: true, 
 
 test("contract: the theme block", () => {
   const T = contract.theme;
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   assert.equal(contract.apiVersionFromApp["37"], "0.9.96");
   assert.deepEqual(T.functions, ["applyFromUrl", "applyFromImage"]);
   assert.deepEqual(T.errorCodes, ["cancelled", "busy", "timeout", "not_allowed", "refused", "failed"]);

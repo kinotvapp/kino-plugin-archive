@@ -5,7 +5,7 @@
 // invalid node, style value, action or field is dropped with a reason. Like panel.mjs it reads the answer the way org.json
 // does (the answer crosses to Kino as JSON), and like the Kotlin it walks a JSON object's keys SORTED wherever the walk
 // can log, so the lines come out in the same order. plugins/sdk/test/screen-cases.json is the case table both sides share.
-import { contract, imageVerdict, isUserServer, javaDouble, screenGoOf, screenItems, titleByIdsOf, urlGoOf, copyGoOf, liveChannelGoOf, useThemeGoOf, setExperienceGoOf, installPluginGoOf, pluginGoOf, applyImageThemeGoOf, episodeGoOf } from "./contract.mjs";
+import { contract, imageRefOf, imageVerdict, isUserServer, javaDouble, screenGoOf, screenItems, titleByIdsOf, urlGoOf, copyGoOf, liveChannelGoOf, useThemeGoOf, setExperienceGoOf, installPluginGoOf, pluginGoOf, applyImageThemeGoOf, episodeGoOf } from "./contract.mjs";
 import { badgeOf, cappedLog, colorHint, panelAccentOf, panelMessageOf, panelPlayerOf, panelRefreshOf, panelTabsOf } from "./panel.mjs";
 import { streamRequestOf } from "./protocol.mjs";
 
@@ -39,7 +39,9 @@ const DATA_IMAGE_MAX_CHARS = 200000;
  * a dot), else "". Additive, no new apiVersion (contract.manifest.screen.httpImages, kino.screen.httpImages): https only before.
  * Its headers still go only with an https one (imageHeaders).
  */
-function screenPicture(raw) {
+function screenPicture(raw, imageRefs = false) {
+  // imageSource: a `{ source: "plugin", handle }` is a picture only for a plugin that serves images (kept as the kit keeps a classic ref).
+  if (imageRefs && raw !== null && typeof raw === "object") return imageRefOf(raw) || "";
   return imageVerdict(typeof raw === "string" ? raw : "", []).url;
 }
 
@@ -56,7 +58,7 @@ function imageHeaders(o, url, log) {
   const raw = o[S.imageHeaders.field];
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== "object" || Array.isArray(raw)) { log("screen: image headers is not an object, ignored"); return {}; }
-  if (!url.startsWith("https://")) { log("screen: image headers without an https url, ignored"); return {}; }
+  if (typeof url !== "string" || !url.startsWith("https://")) { log("screen: image headers without an https url, ignored"); return {}; }
   return parseImageHeaders(raw, log);
 }
 
@@ -487,8 +489,9 @@ export function fitTableRow(cells, count) {
 class Reader {
   // [limits]: the tree's depth and node limits (the screen's, or the player panel's: Task 8i) and whether it is read for the
   // panel (its notDrawn widgets dropped).
-  constructor(lang, widgets, log, allowSeries = true, settings = null, { maxDepth = LIMITS.maxDepth, maxNodes = LIMITS.maxNodes, inPanel = false, apiVersion = contract.manifest.screen.goInstallPlugin.apiVersion } = {}) {
+  constructor(lang, widgets, log, allowSeries = true, settings = null, { maxDepth = LIMITS.maxDepth, maxNodes = LIMITS.maxNodes, inPanel = false, apiVersion = contract.manifest.screen.goInstallPlugin.apiVersion, imageRefs = false } = {}) {
     this.apiVersion = apiVersion;
+    this.imageRefs = imageRefs;
     this.maxDepth = maxDepth;
     this.maxNodes = maxNodes;
     this.inPanel = inPanel;
@@ -849,12 +852,12 @@ class Reader {
     const FD = S.focusDetails;
     const out = {};
     if (!absent(raw.backdrop)) {
-      const url = screenPicture(raw.backdrop);
+      const url = screenPicture(raw.backdrop, this.imageRefs);
       if (url) out.backdrop = url;
       else this.log(`screen: ${type} focusData backdrop is not a picture address, dropped`);
     }
     if (!absent(raw.logo)) {
-      const url = screenPicture(raw.logo);
+      const url = screenPicture(raw.logo, this.imageRefs);
       if (url) out.logo = url;
       else this.log(`screen: ${type} focusData logo is not a picture address, dropped`);
     }
@@ -1061,7 +1064,7 @@ class Reader {
           else if (o.url.length > DATA_IMAGE_MAX_CHARS) this.log(`screen: image data: url is over ${DATA_IMAGE_MAX_CHARS} characters, ignored`);
           else inline = o.url;
         }
-        let url = inline || screenPicture(o.url);
+        let url = inline || screenPicture(o.url, this.imageRefs);
         if (!url) {
           if (!hasFallback) return fail("url is not http or https on a public host");
           if (present(o, "url")) this.log("screen: image url is not http or https on a public host, its fallback drawn");
@@ -1303,14 +1306,14 @@ class Reader {
         let image = null;
         const i = opt(o, "image");
         if (!absent(i)) {
-          image = screenPicture(i) || null;
+          image = screenPicture(i, this.imageRefs) || null;
           if (image === null) this.log("screen: heroCard image is not http or https on a public host, dropped");
         }
         // Additive: a title's logo (a public picture) drawn where the title's text is, when it loads.
         let logo = null;
         const lg = opt(o, "logo");
         if (!absent(lg)) {
-          logo = screenPicture(lg) || null;
+          logo = screenPicture(lg, this.imageRefs) || null;
           if (logo === null) this.log("screen: heroCard logo is not http or https on a public host, dropped");
         }
         const headers = nodeImageHeaders(o, (m) => this.log(m));
@@ -1506,7 +1509,7 @@ class Reader {
         const F = S.flutterNodes;
         let image = "";
         if (present(o, "image")) {
-          image = screenPicture(o.image);
+          image = screenPicture(o.image, this.imageRefs);
           if (image === "") this.log("screen: avatar image is not http or https on a public host, its initials drawn");
         }
         let text = t("text");
@@ -2101,7 +2104,7 @@ class Reader {
       if (!this.titlesLogged) { this.titlesLogged = true; this.log(`screen: more than ${LIMITS.maxTitles} titles, the rest dropped`); }
       out = [];
     } else {
-      let read = screenItems(Array.isArray(raw) ? raw : [raw], max, (line) => this.log(`screen: ${type} ${line}`), this.allowSeries, this.apiVersion >= contract.protocol.callAll.apiVersion);
+      let read = screenItems(Array.isArray(raw) ? raw : [raw], max, (line) => this.log(`screen: ${type} ${line}`), this.allowSeries, this.apiVersion >= contract.protocol.callAll.apiVersion, this.imageRefs);
       if (flatHere && read.length > LIMITS.maxFlatTitles) {
         this.log(`screen: ${type} drawn all at once here keeps ${LIMITS.maxFlatTitles} titles, the rest dropped (a long one needs a list of its own)`);
         read = read.slice(0, LIMITS.maxFlatTitles);
@@ -2787,6 +2790,8 @@ class Reader {
     }
     // apiVersion 35, additive: no apiVersion gate; only the person's own tap honours it (run.mjs / the session's rule).
     if (k === "addShortcut") return v === true ? { addShortcut: true } : bad("must be true");
+    // Additive, no apiVersion gate: Kino's own 18+ code prompt; only the person's own tap honours it.
+    if (k === "adultUnlock") return v === true ? { adultUnlock: true } : bad("must be true");
     if (k === "section" || k === "categories" || k === "close" || k === "syncProvider" || k === "searchScreen") return v === true ? { [k]: true } : bad("must be true");
     if (!isObj(v)) return bad("is not an object");
     if (k === "search") {
@@ -2927,7 +2932,7 @@ function node(type, fields, common) {
  * the widget names this Kino draws (default: all of them). [settings]: the manifest's `settings` (a field's `bind` and a
  * `settings` node's `keys` are checked against them; absent: only their shape is checked).
  */
-export function checkScreenTree(value, lang = "es", widgets = WIDGETS, { allowSeries = true, settings, apiVersion } = {}) {
+export function checkScreenTree(value, lang = "es", widgets = WIDGETS, { allowSeries = true, settings, apiVersion, imageRefs = false } = {}) {
   const dropped = [];
   const v = wire(value);
   let every = [];
@@ -2935,7 +2940,7 @@ export function checkScreenTree(value, lang = "es", widgets = WIDGETS, { allowSe
   let layout = SCREEN_LAYOUT.values[0];
   const tree = cappedLog((line) => dropped.push(line), "screen", (capped) => {
     if (!isObj(v)) { capped("screen: the tree is not a JSON object"); return null; }
-    const root = new Reader(lang, new Set(widgets ?? WIDGETS), capped, allowSeries, settingsModel(settings), { apiVersion }).node(v, 1);
+    const root = new Reader(lang, new Set(widgets ?? WIDGETS), capped, allowSeries, settingsModel(settings), { apiVersion, imageRefs }).node(v, 1);
     // The root's timers, read after the tree (PluginScreenOutput.frame): their lines come last; then its layout (Task 14).
     if (root !== null) {
       every = timersOf(opt(v, "every"), capped);
@@ -3038,13 +3043,13 @@ export { EMPTY_ANSWER };
  * The app's `PluginScreenOutput.answer`: `{ answer, dropped }`. `null` is the empty answer, anything but an object is null
  * (logged). [settings]: the manifest's `settings`, which the answer's `config` may write (absent: every key dropped).
  */
-export function checkScreenAnswer(value, lang = "es", { allowSeries = true, settings, timer = false, dismiss = false, apiVersion } = {}) {
+export function checkScreenAnswer(value, lang = "es", { allowSeries = true, settings, timer = false, dismiss = false, apiVersion, imageRefs = false } = {}) {
   const dropped = [];
   const v = wire(value);
   let answer = cappedLog((line) => dropped.push(line), "screen", (capped) => {
     if (v === null) return { ...EMPTY_ANSWER };
     if (!isObj(v)) { capped("screen: the answer is not a JSON object"); return null; }
-    return answerOf(v, lang, capped, allowSeries, settingsModel(settings), apiVersion);
+    return answerOf(v, lang, capped, allowSeries, settingsModel(settings), apiVersion, imageRefs);
   });
   // A timer's tick (PluginScreenOutput.forTimer): its pop-ups, focus, go and route are dropped, each said.
   if (timer && answer !== null) answer = forTimer(answer, (line) => dropped.push(line));
@@ -3106,9 +3111,9 @@ function configOf(raw, settings, log) {
   return any ? out : null;
 }
 
-function answerOf(o, lang, log, allowSeries = true, settings = null, apiVersion = undefined) {
+function answerOf(o, lang, log, allowSeries = true, settings = null, apiVersion = undefined, imageRefs = false) {
   for (const k of Object.keys(o).sort()) if (!ANSWER_KEYS.includes(k)) log(`screen: answer.${k.slice(0, 40)} is not an answer field, ignored`);
-  const reader = new Reader(lang, new Set(WIDGETS), log, allowSeries, settings, { apiVersion });
+  const reader = new Reader(lang, new Set(WIDGETS), log, allowSeries, settings, { apiVersion, imageRefs });
   let state = null;
   const s = opt(o, "state");
   if (absent(s)) state = null;
@@ -3943,7 +3948,7 @@ export function checkScreenForm(tree, formKey) {
 /**
  * What the kit hands `screen(context)`: `{ state, route, device, size, lang }`, the shapes the app's PluginScreenSession
  * sends: `route` is `{ name, params }` (`"main"` at the root), `size` is `{ widthClass, heightClass, orientation }`, `lang`
- * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest), `insets` (apiVersion 35) `{ top, bottom, left, right }` in dp, all 0 here, `caps` (apiVersion 35) what this Kino draws, `[]` here. [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
+ * is `"es"` or `"en"`, `activeTheme` the id of this plugin's theme active now, else null, `installed` (Kino 0.9.81) `{ "<repo in the manifest's recommends>": true | false }`, `{}` here (run.mjs fills it from the manifest), `insets` (apiVersion 35) `{ top, bottom, left, right }` in dp, all 0 here, `caps` (apiVersion 35) what this Kino draws, `[]` here, `adultsUnlocked` (Kino 1.0.0) whether Kino's own 18+ lock is open, `false` here. [over] is merged over it key by key. State is Kino's: `inputs` holds the value of every input on
  * screen (what the person or the plugin set, else the value the tree shows: the app fills those in per call and never
  * stores them; the kit has no tree yet, so pass them with --state) and `ui` the local operations' results.
  */
@@ -3952,16 +3957,16 @@ export function fakeScreenContext(over = {}) {
     state: { inputs: {}, ui: { hidden: {}, enabled: {}, open: {} } }, route: { name: "main", params: {} }, device: "phone",
     size: { widthClass: "compact", heightClass: "medium", orientation: "portrait" }, lang: "es", activeTheme: null, installed: {},
     // apiVersion 35: the safe area in dp (0 on a TV) and what this Kino draws; the kit draws none until a test says so.
-    insets: { top: 0, bottom: 0, left: 0, right: 0 }, caps: [], ...over,
+    insets: { top: 0, bottom: 0, left: 0, right: 0 }, caps: [], adultsUnlocked: false, ...over,
   };
 }
 
-/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed, insets, caps }` (arg and value only when given; insets and caps, apiVersion 35, default to zeros and `[]`), as the app sends it. */
-export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed, insets, caps } = {}) {
+/** The `screenEvent` argument: `{ name, arg, value, state, route, device, lang, activeTheme, installed, insets, caps, adultsUnlocked }` (arg and value only when given; insets and caps, apiVersion 35, default to zeros and `[]`; adultsUnlocked to false), as the app sends it. */
+export function fakeScreenEvent(name, { arg, value, state, route, device, lang, activeTheme, installed, insets, caps, adultsUnlocked } = {}) {
   const base = fakeScreenContext();
   return {
     name, ...(arg !== undefined ? { arg } : {}), ...(value !== undefined ? { value } : {}),
     state: state ?? base.state, route: route ?? base.route, device: device ?? base.device, lang: lang ?? base.lang, activeTheme: activeTheme ?? base.activeTheme, installed: installed ?? base.installed,
-    insets: insets ?? base.insets, caps: caps ?? base.caps,
+    insets: insets ?? base.insets, caps: caps ?? base.caps, adultsUnlocked: adultsUnlocked ?? base.adultsUnlocked,
   };
 }

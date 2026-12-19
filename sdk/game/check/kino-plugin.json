@@ -1,0 +1,392 @@
+{
+  "id": "kino-dev-enginecheck",
+  "name": "Engine check",
+  "version": "0.1.0",
+  "apiVersion": 41,
+  "entry": "plugin.js",
+  "description": "Developer plugin (not for the store): exercises every feature of the plugin web canvas and the game kit.",
+  "hosts": [
+    "example.com"
+  ],
+  "capabilities": [
+    "screen",
+    "room"
+  ],
+  "screen": {
+    "label": "Prueba del motor",
+    "labelEn": "Engine check",
+    "icon": "play",
+    "web": {
+      "entry": "game/index.html",
+      "orientation": "any",
+      "offline": true,
+      "files": [
+        {
+          "path": "game/assets/aseprite-array.json",
+          "bytes": 1694,
+          "sha256": "2ce64b941abe73a252cf9c36bf741a1290def19e0f37aedaa7eead0082d54def"
+        },
+        {
+          "path": "game/assets/aseprite-hash.json",
+          "bytes": 1634,
+          "sha256": "275615eac15794b9d10241b51b2831f71436478ae89c5165d387a360c7625b79"
+        },
+        {
+          "path": "game/assets/clip.webm",
+          "bytes": 65905,
+          "sha256": "53464184f0491a025b46ae15122a254ef0bf9999a91eb8f35d1a02aac556732c"
+        },
+        {
+          "path": "game/assets/font.fnt",
+          "bytes": 605,
+          "sha256": "4b2ce321801413d8f3fc01a958315cf4b99c65d80b758934240979c69a1189c7"
+        },
+        {
+          "path": "game/assets/font.json",
+          "bytes": 849,
+          "sha256": "d1c8dec4f93a75ec0025c171a91a228b449dd837ffc4ff89dd3cd0404f952c3b"
+        },
+        {
+          "path": "game/assets/font.png",
+          "bytes": 86,
+          "sha256": "d47ba232923efdb1048ff3197281215a52fc72d43142f8331972d5e639bf9cd1"
+        },
+        {
+          "path": "game/assets/font.xml",
+          "bytes": 746,
+          "sha256": "b9f70f77494198116b45aa1c688018122904eed675addd1bef3a804725217f0b"
+        },
+        {
+          "path": "game/assets/map.json",
+          "bytes": 3128,
+          "sha256": "06659570fe2c1d34db91ca20baa66ca28dc5e6fb2f6ec9006dd805db5af971e2"
+        },
+        {
+          "path": "game/assets/model.glb",
+          "bytes": 3380,
+          "sha256": "81a2d79f8ce0d2eb3afe5ce26fc0a7221f699c12e1879c61a432d73a536dee24"
+        },
+        {
+          "path": "game/assets/run_0.png",
+          "bytes": 82,
+          "sha256": "b8a4cddfbe812481f7319ad94206ca1b928482379a45c86a5061824ab539b63a"
+        },
+        {
+          "path": "game/assets/run_1.png",
+          "bytes": 82,
+          "sha256": "3635255aa05cd6ba8cd936fc2c14065ba75b1b445578c69fd6f8ff603c9181ff"
+        },
+        {
+          "path": "game/assets/run_2.png",
+          "bytes": 82,
+          "sha256": "1b11a496993537f823fe2e0f6ee62c670ace8a732f2350d5716c5e59bd56fb30"
+        },
+        {
+          "path": "game/assets/run_3.png",
+          "bytes": 83,
+          "sha256": "bf1545b9dfa6be8a094047848d046b5436733de6bd6e4fe8137e147821f05081"
+        },
+        {
+          "path": "game/assets/sheet.png",
+          "bytes": 116,
+          "sha256": "f7ff401aa1d2194c8be12c15ecedc392c407baa989c2bc6dceffb5bb66505e2b"
+        },
+        {
+          "path": "game/assets/texturepacker-hash.json",
+          "bytes": 1147,
+          "sha256": "2fec24dc239a9c8bdc4f4086fc5d27d782c3b35bde0589e0a3ea329dabe3eedb"
+        },
+        {
+          "path": "game/assets/tiles.png",
+          "bytes": 262,
+          "sha256": "5cf8206c929daf893ea04a7ea6a17efcce77a824c52487dcc1b20c67a9b3b1a8"
+        },
+        {
+          "path": "game/assets/track-a.ogg",
+          "bytes": 8220,
+          "sha256": "bce532194c635add8013eb665655e662299fef27a672370525261c47703ce786"
+        },
+        {
+          "path": "game/assets/track-b.ogg",
+          "bytes": 8244,
+          "sha256": "1d64326d387eac6518358a26e150922ba350bf0bd45ac254391aa6d8ccdda074"
+        },
+        {
+          "path": "game/index.html",
+          "bytes": 1256,
+          "sha256": "33022d4b378e24e355127a5186ac3c7b63a460feb4e49f4d0f064150eac3bea8"
+        },
+        {
+          "path": "game/kit/achievements.mjs",
+          "bytes": 8117,
+          "sha256": "f7cd376be711875c50e1a37cc7fa16b0920f853f9774a307e2aad5adbf904adf"
+        },
+        {
+          "path": "game/kit/audio.mjs",
+          "bytes": 4759,
+          "sha256": "0f717f95bb587ecdc939733e6b5a4eb35b2cb76f5fd23a0d3ba31bd231d4566e"
+        },
+        {
+          "path": "game/kit/cutscene.mjs",
+          "bytes": 3861,
+          "sha256": "344f767554929e6bf801c1d6cc1d9390daa42f9f5742504e3d70e4f9e470cd36"
+        },
+        {
+          "path": "game/kit/debug.mjs",
+          "bytes": 5415,
+          "sha256": "6975b1c408fc7aee95e8861faf5757543e2bdd0709bf69a28302082621e37225"
+        },
+        {
+          "path": "game/kit/dialogue.mjs",
+          "bytes": 10113,
+          "sha256": "22b873840fac5a3804eec8867fe982ddab4b5a4f7aec68ce252f87f2fd65ba23"
+        },
+        {
+          "path": "game/kit/engine.mjs",
+          "bytes": 11441,
+          "sha256": "ac0d23d24c3cc8a5e86a4e08b9cbaa20170d90c888213b4138ccfb23094a7878"
+        },
+        {
+          "path": "game/kit/fx.mjs",
+          "bytes": 5931,
+          "sha256": "f440eaedd37b6cafa90909c9a836de756c87eefac22aec65cf9cc1dd82e4af47"
+        },
+        {
+          "path": "game/kit/index.mjs",
+          "bytes": 728,
+          "sha256": "cca1c549a2ca1038170e1916293017e447c9b5affd70059d53774d65f2d5ad78"
+        },
+        {
+          "path": "game/kit/motion-input.mjs",
+          "bytes": 3167,
+          "sha256": "761ba97d55afab21e8715783143f38731f50b8854e93561c01ecf6e11a99ae03"
+        },
+        {
+          "path": "game/kit/motion.mjs",
+          "bytes": 5841,
+          "sha256": "c6cecc8c5e9b5018ae7462cd96f47233faf331a21f34ad2b80921071965010b9"
+        },
+        {
+          "path": "game/kit/packs.mjs",
+          "bytes": 4319,
+          "sha256": "0fe975f1b1c9b3529972f8437d42458cc9816d4647bc176ea9d0778b078c05a1"
+        },
+        {
+          "path": "game/kit/path.mjs",
+          "bytes": 8791,
+          "sha256": "8ac76369fb0f37d3f8a8520898ef2e87d8024af1e5eb6ad69e086fb4e75f98df"
+        },
+        {
+          "path": "game/kit/perspective.mjs",
+          "bytes": 5267,
+          "sha256": "82c8c8e4c0ff9a6798d46a2d229cd4ea64cce398d8d1305df9458816888e5a2a"
+        },
+        {
+          "path": "game/kit/physics.mjs",
+          "bytes": 7487,
+          "sha256": "29ff674fd9cd8f75185ea56bb697234fecbc78534c5d77b8435a4c931c2a5cbd"
+        },
+        {
+          "path": "game/kit/postfx.mjs",
+          "bytes": 14804,
+          "sha256": "9eac8728083df93a5aab1c0afee0056c5b7eef6486f4c907c4682089969dd5e3"
+        },
+        {
+          "path": "game/kit/raycast.mjs",
+          "bytes": 28561,
+          "sha256": "9fcc7d9cda1cc3d94d8b8dbfc00841cc732d2edc20f57dc228a80ac7daa23f85"
+        },
+        {
+          "path": "game/kit/rigid.mjs",
+          "bytes": 10679,
+          "sha256": "1b2389de3cfcfb3945ae8c2231a5108fe80579663865efe0d2da363ab133831a"
+        },
+        {
+          "path": "game/kit/scenes.mjs",
+          "bytes": 6049,
+          "sha256": "00649108c3bad5e85cb9c1eb838f6a5fb87e808aa5f372f6651ced758251ded8"
+        },
+        {
+          "path": "game/kit/skin.mjs",
+          "bytes": 2775,
+          "sha256": "c190d3ea5e7aea7f1ae64a6a675abdcd134573604fef9495213fae11529bb0f5"
+        },
+        {
+          "path": "game/kit/sprites.mjs",
+          "bytes": 7599,
+          "sha256": "17f61185e739da5b84dea4b6f7940f1bf7906c4a81e4be2015a76a819043370c"
+        },
+        {
+          "path": "game/kit/text.mjs",
+          "bytes": 6267,
+          "sha256": "c265e4f0581c6dbbdd1c5e1acd6b96f674fc9ecc9e19dfbef68925adaf4e4309"
+        },
+        {
+          "path": "game/kit/tiled.mjs",
+          "bytes": 18523,
+          "sha256": "8dfc7f821901b55a31a52fd54bf04be31decc01faea98b77828b6a1cfe196d78"
+        },
+        {
+          "path": "game/kit/touch.mjs",
+          "bytes": 6496,
+          "sha256": "462ca1774ddc941259afa2442bed61bdd9c45a7873c7dcd17d9b7da27b982cc4"
+        },
+        {
+          "path": "game/kit/ui.mjs",
+          "bytes": 28395,
+          "sha256": "6eb097759893509b7aae5c4b3ce961e7d00ed83dd3d0d8045742aeef71694137"
+        },
+        {
+          "path": "game/kit/vendor/planck/LICENSE.txt",
+          "bytes": 1078,
+          "sha256": "49fd3df949edd5f294edafb22e8905263dd7560b514bee6df2f17538069aafca"
+        },
+        {
+          "path": "game/kit/vendor/planck/planck.mjs",
+          "bytes": 402646,
+          "sha256": "70d3eed1eb7714823f93718fd90b671a41b9c7920b568f06dde695172eda16f1"
+        },
+        {
+          "path": "game/kit/world.mjs",
+          "bytes": 13849,
+          "sha256": "002289c0941dab70f1679faedb1456e190575d84a5e769a68130302c0c762e97"
+        },
+        {
+          "path": "game/lib/LICENSE.txt",
+          "bytes": 1081,
+          "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc"
+        },
+        {
+          "path": "game/lib/addons/loaders/GLTFLoader.js",
+          "bytes": 114959,
+          "sha256": "97642d720f16cc9a0c9844934198e4d0c023bea8e89576d0f7545d03b2d103d2"
+        },
+        {
+          "path": "game/lib/addons/utils/BufferGeometryUtils.js",
+          "bytes": 37621,
+          "sha256": "5c552223a9309883743b80538d6e9cdb45e3227f30d3ec56fb2c39b46e78d595"
+        },
+        {
+          "path": "game/lib/addons/utils/SkeletonUtils.js",
+          "bytes": 11535,
+          "sha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f"
+        },
+        {
+          "path": "game/lib/three.core.min.js",
+          "bytes": 385390,
+          "sha256": "0e9dd2793e01d0d9eb4f2ab00b4ffcdd4488275ebebee5c31fa8d347bc29f0bf"
+        },
+        {
+          "path": "game/lib/three.module.min.js",
+          "bytes": 365552,
+          "sha256": "86bcee248b64f44bcfc23c331ae74619061957d59cab040171dcb6fb5900beb6"
+        },
+        {
+          "path": "game/main.js",
+          "bytes": 29282,
+          "sha256": "a8e60bbe3ea2d3f1dabbc0a9e00187ec638e3f6d89e75cf88ad2b6009a00e09d"
+        },
+        {
+          "path": "game/probe/entity.html",
+          "bytes": 91,
+          "sha256": "39245ec16d1be3862554f6b1bc3bc7e3529fdebca8eef4f8cf958f3ca78c31a4"
+        },
+        {
+          "path": "game/probe/entity.svg",
+          "bytes": 193,
+          "sha256": "6cd707d1004ad57a3c0ac9ea77affae99a42b31e661de28d7bb7ac2b281687ae"
+        },
+        {
+          "path": "game/probe/frameset.html",
+          "bytes": 65,
+          "sha256": "c8b74b81c55a6fa1aa9e8d74790269430330e2adf1cb316226ce5b8697ea8464"
+        },
+        {
+          "path": "game/probe/hints.html",
+          "bytes": 157,
+          "sha256": "a6ce4f2fb54a6bfa0f784d3e5625491b64042825b5e148f941e8897fe5578f4b"
+        },
+        {
+          "path": "game/probe/hlink.xml",
+          "bytes": 123,
+          "sha256": "f0d05e9ee537a1b930418d8bb29eb88ed714c135621b57861f8be0be7a3ae305"
+        },
+        {
+          "path": "game/probe/iframe.html",
+          "bytes": 54,
+          "sha256": "076a67c5bfe658d4dfdf914a8c717ed2e9173cde439444a287949a52b89c81c7"
+        },
+        {
+          "path": "game/probe/iso2022.svg",
+          "bytes": 204,
+          "sha256": "f9ddb8e41ed787d1a0d08bb1025df0bcc83bf096ca8357a7d463a883a8ebc660"
+        },
+        {
+          "path": "game/probe/option.html",
+          "bytes": 88,
+          "sha256": "94dba923fe2d3f9cffd2c4fff9884dcb6e0985c227c6e7a437ba6b10880630b7"
+        },
+        {
+          "path": "game/probe/requote.html",
+          "bytes": 105,
+          "sha256": "86b7d27e2ebf6d50fa669576d8533c52404d2480e719dda1d8be3f435d38066b"
+        },
+        {
+          "path": "game/probe/srcdoc.html",
+          "bytes": 123,
+          "sha256": "3e92df571dc6ccd9f6b8927e8640e6c9ae4b74ab6bc7a0334420bdc80ba0e717"
+        },
+        {
+          "path": "game/probe/template.html",
+          "bytes": 75,
+          "sha256": "0fc28c1d4a6456ffb1835b9bd48b6c7b6b4e73d99ab332f68e8c6fb01f6cc7b9"
+        },
+        {
+          "path": "game/probe/xlink.svg",
+          "bytes": 164,
+          "sha256": "61218022c81f0fe33fb9bfeb096743d6f67a7282c4e3fa4d1d81c267025642a7"
+        },
+        {
+          "path": "game/probe/xss.svg",
+          "bytes": 124,
+          "sha256": "fb1c15058a08927c386635da3681dd3649cc712102f546eddc8ef6c89818bce2"
+        },
+        {
+          "path": "game/probes.js",
+          "bytes": 20468,
+          "sha256": "4bfd477e8cd93e6214c6208e340358f56e0533e47855dbc83a1e9932215babb2"
+        },
+        {
+          "path": "game/sprites/box.png",
+          "bytes": 91,
+          "sha256": "2fbc7bcba7106871c010d13f4969114b680d37a6e5a8ff2c5af78dd8bd581219"
+        },
+        {
+          "path": "game/sprites/player.png",
+          "bytes": 91,
+          "sha256": "ba39ea9e6d92d60e55c23ed04d8ee456bc35c1c4ee408a270cb37a8ceca9ca5d"
+        },
+        {
+          "path": "game/sw.js",
+          "bytes": 84,
+          "sha256": "17c11417c87b1127dc46c55362fc61187d62541724364da6b451da33b2eef23a"
+        },
+        {
+          "path": "game/tiles2.js",
+          "bytes": 28394,
+          "sha256": "29e57904cffff836d59196ab8c858a3a6ce68648e12f2501e842ad3a9f416283"
+        },
+        {
+          "path": "game/tiles3.js",
+          "bytes": 9135,
+          "sha256": "141b7cd56bc51cb07a43ccda6d7341af1d594647c684e836387592377b3cc37a"
+        },
+        {
+          "path": "game/tiles3d.js",
+          "bytes": 4283,
+          "sha256": "d00caab2657bc4fa75cfe2408545ff306af91edd3ee9451058202b267199ad26"
+        }
+      ]
+    }
+  }
+}

@@ -17,7 +17,7 @@ const data = Buffer.from("not really a jpeg").toString("base64");
 
 test("contract: applyImageTheme is the twenty-first shape, apiVersion 33, with the app's numbers", () => {
   const shapes = contract.manifest.screen.goShapes;
-  assert.equal(shapes.length, 23);
+  assert.equal(shapes.length, 24);
   assert.equal(shapes[20], "applyImageTheme");
   assert.deepEqual(A.fields, ["name", "image", "colors", "fit", "dim"]);
   assert.equal(API, 33);
@@ -28,8 +28,8 @@ test("contract: applyImageTheme is the twenty-first shape, apiVersion 33, with t
   assert.deepEqual(A.fits, ["cover", "contain"]);
   assert.equal(A.maxDim, 0.9);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);
-  assert.equal(contract.maxApiVersion, 39);
-  assert.equal(contract.apiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
+  assert.equal(contract.apiVersion, 42);
   assert.equal(contract.apiVersionFromApp["33"], "0.9.93");
 });
 

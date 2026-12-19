@@ -1,0 +1,12 @@
+{
+  "pages": ["font.png"],
+  "chars": [
+    { "id": 32, "index": 0, "char": " ", "width": 0, "height": 0, "xoffset": 0, "yoffset": 0, "xadvance": 3, "chnl": 15, "x": 0, "y": 0, "page": 0 },
+    { "id": 65, "index": 1, "char": "A", "width": 5, "height": 7, "xoffset": 0, "yoffset": 1, "xadvance": 6, "chnl": 15, "x": 0, "y": 0, "page": 0 },
+    { "id": 86, "index": 2, "char": "V", "width": 5, "height": 7, "xoffset": 1, "yoffset": 1, "xadvance": 6, "chnl": 15, "x": 6, "y": 0, "page": 0 },
+    { "id": 105, "index": 3, "char": "i", "width": 2, "height": 7, "xoffset": 0, "yoffset": 1, "xadvance": 3, "chnl": 15, "x": 12, "y": 0, "page": 0 }
+  ],
+  "info": { "face": "Test", "size": 8 },
+  "common": { "lineHeight": 10, "base": 8, "scaleW": 16, "scaleH": 16, "pages": 1, "packed": 0 },
+  "kernings": [ { "first": 65, "second": 86, "amount": -2 } ]
+}

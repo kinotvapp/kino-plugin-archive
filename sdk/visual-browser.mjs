@@ -99,6 +99,16 @@ const names = (raw, where) => {
   return { list: [...out] };
 };
 
+const BAD_COOKIE_PATHS = "collect.cookiePaths must be a list of up to 8 paths that start with / (1 to 200 characters, no ? # spaces or control characters)";
+
+/** VisualBrowser.cookiePathList: `collect.cookiePaths`, or null when invalid. */
+const cookiePathList = (raw) => {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 8) return null;
+  for (const p of raw) if (typeof p !== "string" || p.length < 1 || p.length > 200 || p[0] !== "/" || /[\u0000-\u0020\u007f?#\s]/.test(p)) return null;
+  return [...new Set(raw)];
+};
+
 /** VisualBrowser.storageKeys: the localStorage keys of `collect.localStorage` / `doneWhen.localStorage` (no control character). */
 const storageKeys = (raw, where) => {
   if (raw === undefined || raw === null) return { list: [] };
@@ -109,6 +119,22 @@ const storageKeys = (raw, where) => {
     if (typeof n !== "string") return { error: `${where} must be a list of localStorage keys` };
     if (!n || n.length > V().maxLocalStorageKeyChars || /[\u0000-\u001f\u007f]/.test(n)) {
       return { error: `${where}: "${n.slice(0, 40)}" is not a localStorage key (1 to ${V().maxLocalStorageKeyChars} characters, without control characters)` };
+    }
+    out.add(n);
+  }
+  return { list: [...out] };
+};
+
+/** VisualBrowser.hideSelectors: the CSS selectors of `hide`, each inserted as a `display:none` rule (no `{ } ; < @`, no `/*`, no control character). */
+const hideSelectors = (raw) => {
+  if (raw === undefined || raw === null) return { list: [] };
+  if (!Array.isArray(raw)) return { error: "hide must be a list of CSS selectors" };
+  if (raw.length > V().maxHideSelectors) return { error: `hide holds more than ${V().maxHideSelectors} selectors` };
+  const out = new Set();
+  for (const n of raw) {
+    if (typeof n !== "string") return { error: "hide must be a list of CSS selectors" };
+    if (!n || n.length > V().maxHideSelectorChars || /[\u0000-\u001f\u007f{};<@]|\/\*/.test(n)) {
+      return { error: `hide: "${n.slice(0, 40)}" is not a CSS selector (1 to ${V().maxHideSelectorChars} characters, without { } ; < @ /* or control characters)` };
     }
     out.add(n);
   }
@@ -135,7 +161,7 @@ export function selectLocalStorage(names, found) {
  */
 export function parseOptions(o, declared, secretSettings, anyHost = false) {
   const C = V();
-  if (o === null || typeof o !== "object" || Array.isArray(o)) return bad("takes { url, title?, doneWhen?, collect?, userAgent?, timeoutMs? }");
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return bad("takes { url, title?, doneWhen?, collect?, userAgent?, timeoutMs?, hide? }");
   if (typeof o.url !== "string") return bad("url must be a string");
   if (o.url.length > C.maxUrlChars) return bad(`url is over ${C.maxUrlChars} characters`);
   if (!navigationAllowed(o.url, declared, anyHost)) return bad("url must be https on a declared host, or on any public host when fetchHosts any is approved");
@@ -162,7 +188,7 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
       doneUrlMatches = m;
     }
   }
-  let collectCookies = [], collectLocalStorage = [], html = false, finalUrl = false, storeAs = null;
+  let collectCookies = [], collectLocalStorage = [], cookiePaths = [], html = false, finalUrl = false, storeAs = null;
   if (o.collect !== undefined && o.collect !== null) {
     const c = o.collect;
     if (typeof c !== "object" || Array.isArray(c)) return bad("collect must be an object");
@@ -172,6 +198,8 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
     const rl = storageKeys(c.localStorage, "collect.localStorage");
     if (rl.error) return bad(rl.error);
     collectLocalStorage = rl.list;
+    cookiePaths = cookiePathList(c.cookiePaths);
+    if (cookiePaths === null) return bad(BAD_COOKIE_PATHS);
     if (c.html !== undefined && c.html !== null) { if (typeof c.html !== "boolean") return bad("collect.html must be true or false"); html = c.html; }
     if (c.finalUrl !== undefined && c.finalUrl !== null) { if (typeof c.finalUrl !== "boolean") return bad("collect.finalUrl must be true or false"); finalUrl = c.finalUrl; }
     if (c.storeAs !== undefined && c.storeAs !== null) {
@@ -216,7 +244,9 @@ export function parseOptions(o, declared, secretSettings, anyHost = false) {
     if (typeof o.timeoutMs !== "number" || Number.isNaN(o.timeoutMs)) return bad("timeoutMs must be a number");
     timeoutMs = Math.trunc(Math.min(C.maxTimeoutMs, Math.max(C.minTimeoutMs, o.timeoutMs)));
   }
-  return { options: { url: o.url, title, doneCookies, doneUrlMatches, doneLocalStorage, collectCookies, collectLocalStorage, collectHtml: html, collectFinalUrl: finalUrl, storeAs, userAgent, timeoutMs, hasDoneWhen: doneCookies.length > 0 || doneUrlMatches !== null || doneLocalStorage.length > 0 } };
+  const rh = hideSelectors(o.hide);
+  if (rh.error) return bad(rh.error);
+  return { options: { url: o.url, title, doneCookies, doneUrlMatches, doneLocalStorage, collectCookies, collectLocalStorage, cookiePaths, collectHtml: html, collectFinalUrl: finalUrl, storeAs, userAgent, timeoutMs, hide: rh.list, hasDoneWhen: doneCookies.length > 0 || doneUrlMatches !== null || doneLocalStorage.length > 0 } };
 }
 
 /**

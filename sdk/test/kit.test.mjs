@@ -31,10 +31,10 @@ const manifest = (extra = {}) => JSON.stringify({
 });
 
 test("contract.json is the one the app pins", () => {
-  assert.equal(contract.apiVersion, 39);
+  assert.equal(contract.apiVersion, 42);
   // apiVersion 5 stays what Kino 0.9.45 made it: the author-signed entry, nothing else.
   assert.equal(contract.manifest.signature.apiVersion, 5);
-  assert.deepEqual(contract.capabilities.names, ["search", "home", "browse", "episodes", "resolve", "download", "drm", "channels", "migrate", "scopedSearch", "meta", "subtitles", "tracking", "segments", "lyrics", "playlists", "externalResolve", "nuvio", "syncProvider", "socket", "byteSource", "storageLarge", "catalog", "qrScan", "imageSource", "screen", "library", "playerPanelTab", "playerControl", "playerSlot", "room", "schedule", "ai", "shared", "identity", "vault", "notifications", "coins", "pluginStore", "files", "progress", "manage", "queue", "homeWidget", "codec"]);
+  assert.deepEqual(contract.capabilities.names, ["search", "home", "browse", "episodes", "resolve", "download", "drm", "channels", "migrate", "scopedSearch", "meta", "subtitles", "tracking", "segments", "lyrics", "playlists", "externalResolve", "nuvio", "syncProvider", "socket", "byteSource", "storageLarge", "catalog", "qrScan", "imageSource", "screen", "library", "playerPanelTab", "playerControl", "playerSlot", "room", "schedule", "ai", "shared", "identity", "vault", "notifications", "coins", "pluginStore", "files", "progress", "manage", "queue", "homeWidget", "codec", "trailer"]);
   assert.deepEqual(contract.capabilities.declarative, ["download", "drm", "scopedSearch", "externalResolve", "nuvio", "socket", "storageLarge", "catalog", "qrScan", "library", "playerControl", "room", "ai", "shared", "identity", "vault", "notifications", "coins", "files", "progress", "manage", "queue", "codec"]);
   assert.deepEqual(contract.permissions, []);
 });
@@ -1456,7 +1456,7 @@ function declaredKino() {
   return out;
 }
 
-test("kino.d.ts declares exactly what the kit's kino has", () => {
+test("kino.d.ts declares exactly what the kit's kino has", async () => {
   // At the highest apiVersion, so members gated on it (kino.meta.byTitle, apiVersion 9) are there too. "progress" is declared
   // (it adds only kino.progress, and kino.d.ts declares all four of its functions).
   const { kino } = createKino(JSON.parse(manifest({ apiVersion: contract.maxApiVersion, capabilities: ["search", "resolve", "progress"] })));
@@ -1473,7 +1473,7 @@ test("kino.d.ts declares exactly what the kit's kino has", () => {
   // kino.cloudstream exists only in a plugin Kino generated from a CloudStream repository (KinoDtsTest's rule): a
   // hand-written plugin's kino, which is the kit's, never has it. kino.ws exists only with the "socket" capability.
   const declared = [...declaredKino()];
-  const conditional = declared.filter((m) => m.startsWith("kino.cloudstream.") || m.startsWith("kino.ws.") || m.startsWith("kino.catalog.") || m.startsWith("kino.qr.") || m.startsWith("kino.visualBrowser.") || m.startsWith("kino.files.") || m.startsWith("kino.sync.active") || m.startsWith("kino.sync.setActive"));
+  const conditional = declared.filter((m) => m.startsWith("kino.cloudstream.") || m.startsWith("kino.ws.") || m.startsWith("kino.catalog.") || m.startsWith("kino.qr.") || m.startsWith("kino.visualBrowser.") || m.startsWith("kino.files.") || m.startsWith("kino.sync.active") || m.startsWith("kino.sync.setActive") || m.startsWith("kino.web."));
   assert.ok(declared.some((m) => m.startsWith("kino.cloudstream.")), "kino.d.ts no longer declares kino.cloudstream");
   assert.ok(declared.some((m) => m.startsWith("kino.ws.")), "kino.d.ts no longer declares kino.ws");
   assert.deepEqual([...out].sort(), declared.filter((m) => !conditional.includes(m)).sort());
@@ -1483,6 +1483,14 @@ test("kino.d.ts declares exactly what the kit's kino has", () => {
   // And with "catalog", exactly the six functions kino.d.ts declares.
   const withCatalog = createKino(JSON.parse(manifest({ apiVersion: contract.maxApiVersion, capabilities: ["search", "resolve", "catalog"] }))).kino;
   assert.deepEqual(Object.keys(withCatalog.catalog).sort(), declared.filter((m) => m.startsWith("kino.catalog.")).map((m) => m.slice(13, -9)).sort());
+  // And with a screen.web page (apiVersion 41), exactly kino.web.post; no page in the kit, so it answers false.
+  const game = JSON.parse(manifest({ apiVersion: contract.maxApiVersion, capabilities: ["search", "resolve"] }));
+  game.screen = { label: "Game", web: { entry: "index.html", files: [] } };
+  const withWeb = createKino(game).kino;
+  assert.deepEqual(Object.keys(withWeb.web).map((k) => `kino.web.${k}=function`), declared.filter((m) => m.startsWith("kino.web.")));
+  assert.equal(await withWeb.web.post({ hi: 1 }), false);
+  await assert.rejects(withWeb.web.post(JSON.parse("[".repeat(67) + "]".repeat(67))), (e) => e.code === "too_large");
+  assert.equal(await withWeb.web.post(JSON.parse("[".repeat(66) + "]".repeat(66))), false);
   // And with "qrScan", exactly kino.qr.scan.
   const withQr = createKino(JSON.parse(manifest({ apiVersion: contract.maxApiVersion, capabilities: ["search", "resolve", "qrScan"] }))).kino;
   assert.deepEqual(Object.keys(withQr.qr).map((k) => `kino.qr.${k}=function`), declared.filter((m) => m.startsWith("kino.qr.")));
@@ -4313,7 +4321,7 @@ test("the guide's kino.fetch limits row names every fetch limit the app enforces
 // apiVersion 5 is Kino 0.9.45's (the author's signature, nothing else): a v5 manifest using an apiVersion 6
 // field is refused, or reads it exactly as those apps do (an unknown field, ignored).
 test("apiVersion 5 manifests read as Kino 0.9.45 and 0.9.46 read them: every apiVersion 6 field is refused or ignored", () => {
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   const v5 = (extra) => validateManifest(manifest({ apiVersion: 5, ...extra }));
   const ignored = v5({ debug: true, section: { label: "Mía" }, theme: { accent: "#3D5AFE" } });
   assert.equal(ignored.ok, true);
@@ -4335,7 +4343,7 @@ test("apiVersion 5 manifests read as Kino 0.9.45 and 0.9.46 read them: every api
 // apiVersion 5 shipped in Kino 0.9.45 (signature.fromApp); 6 first ships in 0.9.50 (nothing ships until the built-in source removal is done).
 test("each apiVersion above 4 names the Kino it first ships in, and validate's note reads it", async () => {
   assert.equal(contract.manifest.signature.fromApp, "0.9.45");
-  assert.deepEqual(contract.apiVersionFromApp, { "6": "0.9.50", "7": "0.9.51", "8": "0.9.54", "9": "0.9.55", "10": "0.9.65", "11": "0.9.66", "12": "0.9.74", "13": "0.9.74", "14": "0.9.74", "15": "0.9.77", "16": "0.9.78", "17": "0.9.81", "18": "0.9.81", "19": "0.9.81", "20": "0.9.81", "21": "0.9.82", "22": "0.9.83", "23": "0.9.83", "24": "0.9.85", "25": "0.9.86", "26": "0.9.87", "27": "0.9.88", "28": "0.9.90", "29": "0.9.91", "30": "0.9.91", "31": "0.9.93", "32": "0.9.93", "33": "0.9.93", "34": "0.9.93", "35": "0.9.94", "36": "0.9.95", "37": "0.9.96", "38": "0.9.99", "39": "0.9.99" });
+  assert.deepEqual(contract.apiVersionFromApp, { "6": "0.9.50", "7": "0.9.51", "8": "0.9.54", "9": "0.9.55", "10": "0.9.65", "11": "0.9.66", "12": "0.9.74", "13": "0.9.74", "14": "0.9.74", "15": "0.9.77", "16": "0.9.78", "17": "0.9.81", "18": "0.9.81", "19": "0.9.81", "20": "0.9.81", "21": "0.9.82", "22": "0.9.83", "23": "0.9.83", "24": "0.9.85", "25": "0.9.86", "26": "0.9.87", "27": "0.9.88", "28": "0.9.90", "29": "0.9.91", "30": "0.9.91", "31": "0.9.93", "32": "0.9.93", "33": "0.9.93", "34": "0.9.93", "35": "0.9.94", "36": "0.9.95", "37": "0.9.96", "38": "0.9.99", "39": "0.9.99", "40": "1.0.0", "41": "1.1.0", "42": "1.1.0" });
   const dir = mkdtempSync(join(tmpdir(), "kino-from-app-"));
   try {
     writeFileSync(join(dir, "plugin.js"), "export async function search(){ return { items: [] } }\nexport async function resolve(){ return { url: 'https://example.com/a.m3u8' } }");
@@ -4600,7 +4608,7 @@ test("browser pages: its own wider line, true keeps the old one, and page answer
   assert.equal(v({ browser: true }).manifest.browserPages, false);
   assert.equal(v({ browser: "pages" }, 5).manifest.browser, false);
   assert.deepEqual(v({ browser: "page" }), { ok: false, field: "browser", message: contract.manifest.browser.notBooleanMessage });
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   assert.equal(v({}, 28).ok, true);
   assert.equal(v({}, 29).ok, true);
   assert.equal(v({}, 30).ok, true);
@@ -4610,7 +4618,10 @@ test("browser pages: its own wider line, true keeps the old one, and page answer
   assert.equal(v({}, 36).ok, true);
   assert.equal(v({}, 38).ok, true);
   assert.equal(v({}, 39).ok, true);
-  assert.equal(v({}, 40).ok, false);
+  assert.equal(v({}, 40).ok, true);
+  assert.equal(v({}, 41).ok, true);
+  assert.equal(v({}, 42).ok, true);
+  assert.equal(v({}, 43).ok, false);
   const dir = mkdtempSync(join(tmpdir(), "kino-browser-page-"));
   try {
     writeFileSync(join(dir, "plugin.js"), "export async function search(q){ try { await kino.browser.page('https://example.com/?s=' + q, { waitFor: 'article' }) } catch (e) { return [{ id: e.code, title: e.code, ref: e.code, kind: 'movie' }] } }\nexport async function resolve(){ return { url: 'https://example.com/a.m3u8' } }");
@@ -5150,7 +5161,7 @@ test("catalogOnly: resolve may be left out, one of home/browse/search/meta is ne
   assert.deepEqual(validateManifest(manifest({ capabilities: ["home"] })), { ok: false, field: "capabilities", message: 'The plugin must declare "resolve"' });
   assert.equal(contract.additiveFromApp.catalogOnly, "0.9.54");
   // No apiVersion of its own: catalogOnly is valid at every apiVersion.
-  assert.equal(contract.apiVersion, 39);
+  assert.equal(contract.apiVersion, 42);
 });
 
 test("catalogOnly: validate prints the consent line and what an older Kino does with it", async () => {

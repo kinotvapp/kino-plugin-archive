@@ -120,6 +120,20 @@ node sdk/init.mjs ../my-plugin --host example.com
 
 Copy `plugin.js` and `kino-plugin.json`, change them, and publish your repository the same way.
 
+## Try it on your device / Probar en tu aparato
+
+Kino 1.1.0 has a plugin developer mode: you can push this folder to a phone or TV over adb without publishing it.
+Turn on Ajustes > Ajustes de todos los perfiles > Plugins > "Modo desarrollador de plugins" and adb debugging on the
+device, then run `node sdk/dev.mjs push` (Node 20 or newer; add `--watch` to push again on every save). This template
+has no `package.json`, so there is no `npm run push`. Details: the "Developing on a device (developer mode)" section
+of [GUIDE.md](GUIDE.md) and the [SDK kit](https://github.com/kinotvapp/kino-plugin-sdk).
+
+Para probarlo en tu aparato: activa el modo desarrollador de plugins en Kino 1.1.0 y ejecuta `node sdk/dev.mjs push`
+(con `--watch` lo vuelve a empujar en cada guardado).
+
+Your AI assistant can also write and check plugins with this kit's MCP server: see `sdk/mcp/README.md`
+(`node sdk/mcp/server.mjs`). / Tu asistente de IA puede escribir y validar plugins con el servidor MCP del kit.
+
 ## License
 
 The code in this repository is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 kinotvapp.

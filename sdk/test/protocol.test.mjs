@@ -38,7 +38,7 @@ const codeOf = async (promise) => { try { await promise; } catch (e) { return e.
 
 test("the contract carries the protocol: apiVersion 20 from Kino 0.9.81, the app's limits and error codes", () => {
   const P = contract.protocol;
-  assert.equal(contract.maxApiVersion, 39);
+  assert.equal(contract.maxApiVersion, 42);
   assert.equal(contract.apiVersionFromApp["20"], "0.9.81");
   assert.deepEqual([P.provides.maxDoors, P.provides.maxCallsPerDoor, P.provides.maxStreamsPerDoor, P.consumes.maxEntries], [4, 16, 8, 8]);
   assert.deepEqual([P.call.timeoutMs, P.call.maxCalls, P.call.windowMs, P.call.maxPayloadBytes], [10000, 30, 10000, 65536]);
@@ -328,4 +328,18 @@ test("validate's placeholder-host warning tells a screen-only consumer to declar
   assert.match(other[0], /declare a host the plugin really loads from/);
   assert.doesNotMatch(other[0], /"hosts": \[\]/);
   assert.match(placeholderHostWarnings(["example.com"])[0], /declare a host the plugin really loads from/);
+});
+
+// Task 1b: a game-only screen.web plugin (apiVersion 41, capabilities exactly ["screen"]) may declare "hosts": [].
+const webGame = (api = 41) => ({
+  id: "game", name: "Game", version: "1.0.0", apiVersion: api, entry: "plugin.js", hosts: [], capabilities: ["screen"],
+  screen: { label: "Game", web: { entry: "index.html", files: [{ path: "index.html", bytes: 1, sha256: "0".repeat(64) }] } },
+});
+
+test("screen.web game: hosts [] is valid at apiVersion 41 and still refused below it, with another capability or without web", () => {
+  assert.deepEqual(contract.manifest.screen.web.noHostsCapabilities, ["screen"]);
+  assert.equal(validateManifest(JSON.stringify(webGame())).ok, true);
+  assert.equal(validateManifest(JSON.stringify(webGame(40))).field, "hosts");
+  assert.equal(validateManifest(JSON.stringify({ ...webGame(), capabilities: ["screen", "tracking"] })).field, "hosts");
+  assert.equal(validateManifest(JSON.stringify({ ...webGame(), screen: { label: "Game" } })).field, "hosts");
 });

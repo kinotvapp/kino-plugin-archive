@@ -59,7 +59,7 @@ test("the source scaffold's plugin.js points to the docs site, not a GUIDE.md it
 });
 
 test("--kind provider: provides-only (hosts [], no capabilities), one door with a call and a stream, exports, a passing test", async () => {
-  assert.deepEqual(KINDS, ["provider", "consumer"]);
+  assert.deepEqual(KINDS, ["provider", "consumer", "game"]);
   const dir = mkdtempSync(join(tmpdir(), "kino-init-provider-"));
   try {
     scaffold(dir, { kind: "provider", name: "Frases" });
