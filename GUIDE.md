@@ -5519,7 +5519,7 @@ consent line ("Podrá ver tu saldo de kinos y regalar tus kinos"), never approve
 in a kit import; there is no switch of its own: the person revokes it by disabling or removing your plugin. Feature-detect with
 `typeof kino.coins === "object"`: an older Kino has no `kino.coins`, so hide your coin button there (contract.json `kinoCoins`).
 
-**Kino coins are switched off for now (Kino 1.1.0).** While `KinoCoins.AVAILABLE` is false (the current state of Kino 1.1.0),
+**Kino coins are switched off for now (Kino 1.1.0).** While coins are off (the current state of Kino 1.1.0),
 Kino shows nothing about coins and every app theme is free: `kino.coins` still exists on the object (feature detection
 passes) but `balance()` and `give()` reject `disabled`, the same code as when the person switches Kinos off: show nothing of
 coins (no button, no balance, no notice) on that code.
