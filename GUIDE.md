@@ -6130,7 +6130,7 @@ Start it (the client launches it for you):
 | --- | --- |
 | 9 tools | `kino_docs_search`, `kino_docs_read`, `kino_contract` (capabilities and apiVersion from `contract.json`), `kino_examples`, `kino_create_plugin` (the kit's `init`), `kino_validate`, `kino_run`, `kino_sign` (generate an author key, sign a manifest, or seal a secret), `kino_push` (install the plugin on a device through developer mode: Kino 1.1.0+, 'Modo desarrollador de plugins' on, adb debugging on, `adb` in PATH or in the `ADB` environment variable; the first push asks the person for consent on the device; no `--watch`, `--build` or `--adb`: for re-push on every save run `node sdk/dev.mjs push --watch` in a terminal) |
 | 3 resources | `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md` |
-| 3 prompts | `new-plugin`, `debug-plugin`, `upgrade-api-version` |
+| 4 prompts | `new-plugin`, `debug-plugin`, `upgrade-api-version`, `new-game` (Kino Games / Kino Juegos: a game from scaffold to device; `kino_create_plugin` takes `kind: "game"` and `with` `rigid`/`raycast`, and `kino_contract { topic: "games" }` returns the `screen.web` limits) |
 
 Secrets: never give one to the assistant. Write it by hand in the plugin's `.kino-secrets.json`; `kino_sign` with `seal`
 takes only the secret's **name** and reads the value from that file. Author keys live in `~/.config/kino/`; a key inside a git

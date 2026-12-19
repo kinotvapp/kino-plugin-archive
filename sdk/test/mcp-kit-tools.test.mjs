@@ -133,3 +133,17 @@ test("push is isError when dev.mjs exits non-zero and keeps its result line", as
     assert.match(r.text, /refused: bad signature/);
   });
 });
+
+test("create_plugin exposes kind game and with rigid/raycast, and passes them to init", async () => {
+  const props = tool("kino_create_plugin").inputSchema.properties;
+  assert.ok(props.kind.enum.includes("game"));
+  assert.match(tool("kino_create_plugin").description, /Kino Games/);
+  const { initFlags } = await import("../mcp/tools-kit.mjs");
+  assert.deepEqual(initFlags({ kind: "game", with: ["rigid", "raycast"] }), ["--kind", "game", "--with", "rigid,raycast"]);
+  await withTmp(async (dir) => {
+    const r = await create(dir, { kind: "game", with: ["rigid"] });
+    assert.ok(existsSync(join(dir, "my plugin", "game", "kit", "rigid.mjs")), r.text);
+    assert.ok(!existsSync(join(dir, "my plugin", "game", "kit", "raycast.mjs")));
+    assert.ok(JSON.parse(readFileSync(join(dir, "my plugin", "kino-plugin.json"), "utf8")).screen.web);
+  });
+});

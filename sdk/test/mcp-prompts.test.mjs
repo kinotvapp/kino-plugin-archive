@@ -18,9 +18,9 @@ async function ask(...reqs) {
   return out;
 }
 
-test("prompts/list names the three prompts", async () => {
+test("prompts/list names the four prompts", async () => {
   const r = await ask([1, "prompts/list"]);
-  assert.deepEqual(r[1].result.prompts.map((p) => p.name), ["new-plugin", "debug-plugin", "upgrade-api-version"]);
+  assert.deepEqual(r[1].result.prompts.map((p) => p.name), ["new-plugin", "debug-plugin", "upgrade-api-version", "new-game"]);
 });
 
 test("new-plugin puts the site in its text", async () => {
@@ -46,4 +46,17 @@ test("new-plugin and debug-plugin end with the optional kino_push step", async (
     const lines = r[id].result.messages[0].content.text.trim().split("\n");
     assert.match(lines.at(-1), /^\d+\. Optional: try it on a device with kino_push/);
   }
+});
+
+test("new-game renders its steps with the idea and names the tools", async () => {
+  const r = await ask([1, "prompts/get", { name: "new-game", arguments: { idea: "a cat collects fish", dimension: "3D" } }], [2, "prompts/get", { name: "new-game", arguments: {} }]);
+  const text = r[1].result.messages[0].content.text;
+  assert.match(text, /a cat collects fish/);
+  for (const t of ["kino_docs_search", "kino_create_plugin", "kino_validate", "kino_push", "sdk\\/dev\\.mjs push --watch", "Kino Games", "export_atlas", "loadTiled|Tiled", "three\\.js"]) assert.match(text, new RegExp(t));
+  assert.equal(r[2].error.code, -32602);
+});
+
+test("initialize instructions mention Kino Games and new-game", async () => {
+  const r = await ask([1, "initialize", { protocolVersion: "2025-06-18" }]);
+  assert.match(r[1].result.instructions, /Kino Games.*new-game/s);
 });

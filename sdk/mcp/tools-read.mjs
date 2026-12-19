@@ -10,6 +10,7 @@ const DTS_MISSING = "kino.d.ts is not in this kit copy; it is in https://github.
 const TEMPLATES = [
   "kinotvapp/kino-plugin-archive — the simplest start",
   "kinotvapp/kino-plugin-own-server — the complete API demo (settings, auth, own servers, downloads, live channels)",
+  "Kino Games (Kino Juegos, apiVersion 41): scaffold a game with `node sdk/init.mjs <folder> --kind game [--with rigid,raycast]` (or kino_create_plugin { kind: \"game\" }); the engine check plugin is sdk/game/check (its `npm run build` and `node sdk/validate.mjs .`)",
 ];
 const BINARY = /\.(png|jpg|webp|gif|apk|jar|zip)$/i;
 
@@ -103,7 +104,7 @@ export const readTools = [
   },
   {
     name: "kino_contract",
-    description: "The plugin contract (contract.json) of the kit: no topic gives an overview (apiVersion range, capabilities, topics); a topic gives that block plus the matching kino.d.ts declarations. folder = a plugin folder whose own sdk/ should be used.",
+    description: "The plugin contract (contract.json) of the kit: no topic gives an overview (apiVersion range, capabilities, topics); a topic gives that block plus the matching kino.d.ts declarations (topic `games` or `screen.web`: the Kino Games blocks manifest.screen.web and kinoWeb). folder = a plugin folder whose own sdk/ should be used.",
     inputSchema: { type: "object", properties: { topic: { type: "string" }, folder: { type: "string" } } },
     handler: async ({ topic, folder } = {}) => {
       const kit = findKit(folder);
@@ -120,7 +121,8 @@ export const readTools = [
       }
       const t = String(topic).toLowerCase();
       let blocks;
-      if (t.includes(".")) {
+      if (t === "games" || t === "screen.web") blocks = [["manifest.screen.web", c.manifest?.screen?.web], ["kinoWeb", c.kinoWeb]]; // Kino Games
+      else if (t.includes(".")) {
         let cur = c, path = "";
         for (const seg of t.split(".")) {
           const ks = isObj(cur) ? Object.keys(cur).filter((k) => k !== "$comment") : [];
@@ -143,7 +145,7 @@ export const readTools = [
   },
   {
     name: "kino_examples",
-    description: "List the example plugins of the kit (no name) or read every file of one example (name).",
+    description: "List the example plugins of the kit (no name) or read every file of one example (name). The list also points at the Kino Games scaffold (`init --kind game`) and the engine check (sdk/game/check).",
     inputSchema: { type: "object", properties: { name: { type: "string" } } },
     handler: async ({ name } = {}) => {
       const dirs = exampleDirs(findKit().sdkDir);

@@ -4,7 +4,8 @@ export const SUPPORTED_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS =
   "Start with kino_docs_search and kino_contract to learn what the Kino plugin SDK allows.\n" +
-  "Run kino_validate after every change to a plugin.";
+  "Run kino_validate after every change to a plugin.\n" +
+  "Kino Games (Kino Juegos, apiVersion 41, Kino 1.1.0+): local canvas games. Use the prompt new-game, kino_create_plugin with kind \"game\", and kino_contract { topic: \"games\" }.";
 
 class RpcError extends Error {
   constructor(code, message) { super(message); this.code = code; }

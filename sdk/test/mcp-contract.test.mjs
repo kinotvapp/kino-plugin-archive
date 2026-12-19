@@ -78,3 +78,17 @@ test("unknown dotted topic is isError listing the keys at that level", async () 
   const r = await tool("kino_contract")({ topic: "manifest.zzzzqq" });
   assert.ok(r.isError && r.text.includes("secrets"));
 });
+
+test("topics games and screen.web return the Kino Games blocks", async () => {
+  for (const topic of ["games", "screen.web"]) {
+    const { text, isError } = await tool("kino_contract")({ topic });
+    assert.ok(!isError, text);
+    assert.ok(text.includes("manifest.screen.web") && text.includes("kinoWeb") && text.includes('"maxTotalBytes": 128000000'), topic);
+  }
+});
+
+test("kino_examples points at the Kino Games scaffold and the engine check", async () => {
+  const { text } = await readTools.find((t) => t.name === "kino_examples").handler({});
+  assert.match(text, /--kind game/);
+  assert.match(text, /sdk\/game\/check/);
+});

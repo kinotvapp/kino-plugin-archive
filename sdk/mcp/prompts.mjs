@@ -53,4 +53,25 @@ export const prompts = [
       `Call kino_validate on ${folder}.`,
     ]),
   },
+  {
+    name: "new-game",
+    description: "Build a Kino Games (Kino Juegos) game: a local canvas page that runs offline, from scaffold to run on a device.",
+    arguments: [
+      { name: "idea", description: "The game idea, e.g. a platformer where a cat collects fish", required: true },
+      { name: "genre", description: 'Genre, e.g. "platformer", "puzzle", "first-person maze"', required: false },
+      { name: "dimension", description: '"2D" (canvas, the default) or "3D" (three.js)', required: false },
+    ],
+    render: ({ idea, genre, dimension }) => `Build a Kino Games game: ${idea}${genre ? ` (${genre})` : ""}${dimension ? `, ${dimension}` : ""}. Follow these steps:\n` + steps([
+      'Read the resource kino://AGENTS.md, then call kino_docs_search for "Kino Games" and for "screen.web" and read the web-canvas guide; call kino_contract { topic: "games" } for the manifest limits (files, bytes, extensions).',
+      `Decide ${dimension || "2D or 3D"}: 2D uses the canvas and the game kit in game/kit/; 3D uses three.js (vendored under game/lib/, loaded through an import map) with glb/gltf models. Respect the limits: 64 MB per file and 128 MB in all.`,
+      'Call kino_create_plugin with kind "game" (apiVersion 41, Kino 1.1.0+), a folder, id and name. Add with ["rigid"] for rigid-body physics (planck.js) or with ["raycast"] for first-person raycasting only if the game needs them.',
+      "If you have other MCP servers for art, use them: a Piskel MCP for sprites (its export_atlas JSON loads with Sheet.fromAtlas), a Tiled MCP for maps (the kit's loadTiled reads orthogonal Tiled JSON maps, .tmj or .json with .tsj tilesets; never .tmx), a three.js docs or models MCP for 3D (check each model's license and keep files under the limits).",
+      "Write the game under game/ (game/main.js, sprites, sounds). Every user-facing text goes through t({ es, en }) so it shows in Spanish and English. Run npm run build in the folder after any change under game/ to refresh screen.web.files.",
+      "Respect the rules: the page has no network at all (network wall), no frames, object or embed, no <link> elements, no inline on* handlers; rooms (kino.room) work only with codes the person types.",
+      "Run the engine check in sdk/game/check if you need to see how a feature behaves on Kino (its README has the commands), and fix what it shows.",
+      "Call kino_validate on the game folder and fix every finding.",
+      "Call kino_run for the functions the manifest declares, if any.",
+      "Optional: try it on a device with kino_push (developer mode; Kino 1.1.0+, the person must have it on in Kino and adb debugging on). Tell the person to run `node sdk/dev.mjs push --watch` in a terminal in the game folder to reload the open game on every save.",
+    ]),
+  },
 ];

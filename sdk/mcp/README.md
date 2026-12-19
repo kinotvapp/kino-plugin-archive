@@ -9,9 +9,9 @@ Un servidor MCP (stdio, sin dependencias, Node 18+) para que tu asistente de IA 
 **9 herramientas**
 - `kino_docs_search`: busca en la documentación de plugins de Kino.
 - `kino_docs_read`: lee una página de la documentación.
-- `kino_contract`: devuelve el contrato (capacidades y apiVersion) leído de `contract.json`.
+- `kino_contract`: devuelve el contrato (capacidades y apiVersion) leído de `contract.json`; el tema `games` (o `screen.web`) devuelve los bloques de Kino Juegos (`manifest.screen.web` y `kinoWeb`).
 - `kino_examples`: lista y muestra plugins de ejemplo.
-- `kino_create_plugin`: crea un plugin nuevo con el kit (`init`).
+- `kino_create_plugin`: crea un plugin nuevo con el kit (`init`). También crea un juego de Kino Juegos con `kind: "game"` (apiVersion 41, Kino 1.1.0+; `with` acepta `rigid` y `raycast`); tras tocar `game/` ejecuta `npm run build` para refrescar `screen.web.files`.
 - `kino_validate`: valida un plugin con el kit.
 - `kino_run`: ejecuta un plugin en el host de pruebas del kit.
 - `kino_sign`: genera una llave de autor, firma un manifiesto o sella un secreto por su nombre.
@@ -19,7 +19,7 @@ Un servidor MCP (stdio, sin dependencias, Node 18+) para que tu asistente de IA 
 
 **3 recursos**: `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md`.
 
-**3 prompts**: `new-plugin`, `debug-plugin`, `upgrade-api-version`.
+**4 prompts**: `new-plugin`, `debug-plugin`, `upgrade-api-version`, `new-game` (Kino Games).
 
 ### Instalación (desde un clon)
 
@@ -64,7 +64,7 @@ A zero-dependency MCP server (stdio, Node 18+) that lets your AI assistant write
 
 **3 resources**: `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md`.
 
-**3 prompts**: `new-plugin`, `debug-plugin`, `upgrade-api-version`.
+**4 prompts**: `new-plugin`, `debug-plugin`, `upgrade-api-version`, `new-game` (Kino Games).
 
 ### Install (from a clone)
 

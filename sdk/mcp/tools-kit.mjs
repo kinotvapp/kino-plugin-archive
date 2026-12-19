@@ -165,13 +165,15 @@ export const PUSH_DESC = "Installs the plugin in `folder` on a phone or TV runni
 export const kitTools = [
   {
     name: "kino_create_plugin",
-    description: "Scaffolds a new Kino plugin folder (init.mjs), copies the kit (sdk/, contract.json, kino.d.ts) into it without overwriting anything, and validates it unless bundle is set.",
+    description: "Scaffolds a new Kino plugin folder (init.mjs), copies the kit (sdk/, contract.json, kino.d.ts) into it without overwriting anything, and validates it unless bundle is set. " +
+      "It can also scaffold a Kino Games (Kino Juegos) game: kind \"game\" (apiVersion 41, Kino 1.1.0+), a local HTML/canvas page run full screen offline, with the game kit copied to game/kit/; `with` then takes only rigid (planck.js rigid bodies) and raycast (first-person); for a normal plugin `with` takes the capabilities byteSource, images, catalog, socket. " +
+      "After changing files under game/ run `npm run build` (or `node sdk/game/build-files.mjs .`) in the folder to refresh screen.web.files (sizes and sha256) before kino_validate or kino_push.",
     inputSchema: {
       type: "object", required: ["folder"],
       properties: {
-        folder: folderProp, id: str, name: str, host: str, with: strList,
+        folder: folderProp, id: str, name: str, host: str, with: { ...strList, description: "Normal plugin: byteSource, images, catalog, socket. kind game: rigid, raycast." },
         store: { type: "string", enum: ["local", "live"] }, bundle: { type: "boolean" },
-        kind: { type: "string", enum: ["provider", "consumer"] }, repo: str, door: str, call: str, stream: str, timeoutMs,
+        kind: { type: "string", enum: ["provider", "consumer", "game"], description: "provider/consumer: plugin protocol scaffolds; game: a Kino Games game (apiVersion 41)." }, repo: str, door: str, call: str, stream: str, timeoutMs,
       },
     },
     handler: createPlugin,
