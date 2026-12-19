@@ -39,3 +39,11 @@ test("new-plugin never has the assistant handle a secret value", async () => {
   const r = await ask([1, "prompts/get", { name: "new-plugin", arguments: { site: "https://example.org" } }]);
   assert.match(r[1].result.messages[0].content.text, /never ask/);
 });
+
+test("new-plugin and debug-plugin end with the optional kino_push step", async () => {
+  const r = await ask([1, "prompts/get", { name: "new-plugin", arguments: { site: "https://example.org" } }], [2, "prompts/get", { name: "debug-plugin", arguments: { folder: "x", fn: "search" } }]);
+  for (const id of [1, 2]) {
+    const lines = r[id].result.messages[0].content.text.trim().split("\n");
+    assert.match(lines.at(-1), /^\d+\. Optional: try it on a device with kino_push/);
+  }
+});

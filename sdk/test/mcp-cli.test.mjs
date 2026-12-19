@@ -23,7 +23,7 @@ function run(args, { keepStdin = false } = {}) {
 test("no argument prints usage and exits 0 without reading stdin", async () => {
   const r = await run([], { keepStdin: true });
   assert.equal(r.code, 0);
-  for (const w of ["mcp", "init", "validate", "run", "seal", "mcpServers"]) assert.match(r.out, new RegExp(w));
+  for (const w of ["mcp", "init", "validate", "run", "seal", "push", "mcpServers"]) assert.match(r.out, new RegExp(w));
 });
 
 test("unknown subcommand exits 2", async () => {
@@ -46,4 +46,11 @@ test("validate passes through to the kit", () => {
   const r = spawnSync(process.execPath, [CLI, "validate", dir], { encoding: "utf8", timeout: 20000 });
   assert.notEqual(r.status, 0);
   assert.ok((r.stderr + r.stdout).length > 0);
+});
+
+test("push passes through to dev.mjs push (a folder without a manifest is refused by it)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kino-cli-"));
+  const r = spawnSync(process.execPath, [CLI, "push", dir], { encoding: "utf8", timeout: 20000 });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /no kino-plugin\.json/);
 });

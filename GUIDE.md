@@ -6128,7 +6128,7 @@ Start it (the client launches it for you):
 
 | Kind | Names |
 | --- | --- |
-| 8 tools | `kino_docs_search`, `kino_docs_read`, `kino_contract` (capabilities and apiVersion from `contract.json`), `kino_examples`, `kino_create_plugin` (the kit's `init`), `kino_validate`, `kino_run`, `kino_sign` (generate an author key, sign a manifest, or seal a secret) |
+| 9 tools | `kino_docs_search`, `kino_docs_read`, `kino_contract` (capabilities and apiVersion from `contract.json`), `kino_examples`, `kino_create_plugin` (the kit's `init`), `kino_validate`, `kino_run`, `kino_sign` (generate an author key, sign a manifest, or seal a secret), `kino_push` (install the plugin on a device through developer mode: Kino 1.1.0+, 'Modo desarrollador de plugins' on, adb debugging on, `adb` in PATH or in the `ADB` environment variable; the first push asks the person for consent on the device; no `--watch`, `--build` or `--adb`: for re-push on every save run `node sdk/dev.mjs push --watch` in a terminal) |
 | 3 resources | `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md` |
 | 3 prompts | `new-plugin`, `debug-plugin`, `upgrade-api-version` |
 

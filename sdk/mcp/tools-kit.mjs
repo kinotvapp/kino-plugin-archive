@@ -136,6 +136,32 @@ async function sign(a) {
   return value.length >= 8 && output.includes(value) ? { text: "sealing finished; output withheld because it echoed the value", isError: true } : res;
 }
 
+// Never the app's --watch (never ends), --build (arbitrary shell command) or --adb (arbitrary executable): see PUSH_DESC.
+const PUSH_TIMEOUT_MS = 150000; // dev.mjs waits 60 s for Kino's answer, plus packing and adb push, plus margin
+async function push(a) {
+  for (const k of ["folder", "device", "package", "dest"]) {
+    // A leading "-" would be read by dev.mjs as one of its own flags.
+    if (a[k] !== undefined && (typeof a[k] !== "string" || a[k].startsWith("-") || /[\x00-\x1f\x7f]/.test(a[k]))) return fail(`${k} must be a string that does not start with "-" and has no control characters`);
+  }
+  if (!a.folder) return fail("push needs folder");
+  if (a.play !== undefined && typeof a.play !== "boolean") return fail("play must be a boolean");
+  if (a.package !== undefined && a.play) return fail("package and play are mutually exclusive");
+  if (a.package !== undefined && !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(a.package)) return fail(`${a.package} is not an Android package name`);
+  if (a.dest !== undefined && !["app", "download"].includes(a.dest)) return fail('dest must be "app" or "download"');
+  const folder = resolve(a.folder);
+  const kit = findKit(folder);
+  if (!existsSync(join(kit.sdkDir, "dev.mjs"))) return fail(`${kit.sdkDir} has no dev.mjs: this kit is too old for kino_push. Update sdk/ from kinotvapp/kino-plugin-sdk.`);
+  const args = ["push", ".", ...(a.device ? ["--device", a.device] : []), ...(a.package ? ["--package", a.package] : a.play ? ["--play"] : []), ...(a.dest ? ["--dest", a.dest] : [])];
+  return kitResult(kit, await runKit(kit, "dev", args, { cwd: folder, timeoutMs: PUSH_TIMEOUT_MS }));
+}
+
+export const PUSH_DESC = "Installs the plugin in `folder` on a phone or TV running Kino, through the kit's developer mode (sdk/dev.mjs push): packs it, sends it with adb and returns the script's output, ending with Kino's one result line " +
+  "(installed / needs consent on the device / refused: <why> / developer mode off); isError when it did not install. " +
+  "Device prerequisites: Kino 1.1.0 or later; Ajustes > Ajustes de todos los perfiles > Plugins > 'Modo desarrollador de plugins' on; adb debugging on; adb in PATH, or its path in the ADB environment variable. " +
+  "The first push of a plugin asks the person for consent on the device: tell them to accept it there, then push again. " +
+  "`device` is the adb serial when several are connected; `package` the applicationId of a non-default Kino build (default com.arkiv.player.light) or `play: true` for the Play build (app.kinoverse), never both; `dest` is app (default) or download. " +
+  "This tool does not offer --watch (a process that never ends does not fit a tool call), --build or --adb: to re-push on every save, tell the person to run `node sdk/dev.mjs push --watch` in a terminal in the plugin folder.";
+
 export const kitTools = [
   {
     name: "kino_create_plugin",
@@ -182,5 +208,14 @@ export const kitTools = [
       },
     },
     handler: sign,
+  },
+  {
+    name: "kino_push",
+    description: PUSH_DESC,
+    inputSchema: {
+      type: "object", required: ["folder"],
+      properties: { folder: folderProp, device: { type: "string", description: "adb serial (adb devices)." }, package: { type: "string", description: "Kino's applicationId, default com.arkiv.player.light." }, play: { type: "boolean", description: "Target the Play build (app.kinoverse)." }, dest: { type: "string", enum: ["app", "download"] } },
+    },
+    handler: push,
   },
 ];

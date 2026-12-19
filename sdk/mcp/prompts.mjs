@@ -18,6 +18,7 @@ export const prompts = [
       "Call kino_run for each export the manifest declares.",
       "Fix every dropped entry: read its drop reason, correct the plugin, and re-run until nothing is dropped.",
       'For each secret, ask the person to write the value themselves in .kino-secrets.json ({ "<name>": "…" }); never ask for the value and never type it yourself. Then call kino_sign { action: "seal", name }.',
+      "Optional: try it on a device with kino_push (developer mode; the person must have it on in Kino and adb debugging on).",
     ]),
   },
   {
@@ -33,6 +34,7 @@ export const prompts = [
       "Read each drop reason in the output; they say which field or entry was rejected and why.",
       'Call kino_docs_read { url: "https://kinotvapp.github.io/kino-plugins/en/engine-limits/" }: its section "What the kit cannot copy" lists where the kit differs from the app.',
       `Fix the plugin, then re-run kino_validate { run: "${fn}" } until no entry is dropped.`,
+      `Optional: try it on a device with kino_push { folder: "${folder}" } (developer mode; the person must have it on in Kino and adb debugging on).`,
     ]),
   },
   {

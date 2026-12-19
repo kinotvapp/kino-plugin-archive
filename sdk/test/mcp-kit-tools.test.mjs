@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { kitTools } from "../mcp/tools-kit.mjs";
+import { readTools } from "../mcp/tools-read.mjs";
 
 const tool = (n) => kitTools.find((t) => t.name === n);
 async function withTmp(fn) {
@@ -62,5 +63,73 @@ test("run passes env through and drops KINO_SDK_NO_SANDBOX", async () => {
     const r = await tool("kino_run").handler({ folder: f, fn: "search", args: ["x"], env: { KINO_LANG: "es", KINO_SDK_NO_SANDBOX: "1" } });
     assert.match(r.text, /^kit: plugin's own sdk\//);
     assert.doesNotMatch(r.text, /running without the sandbox/);
+  });
+});
+
+// kino_push: a fake kit (sdk/validate.mjs marks it the plugin's own) whose dev.mjs echoes its argv, so no adb or device is involved.
+const push = (a) => tool("kino_push").handler(a);
+function fakeKit(dir, devSource) {
+  mkdirSync(join(dir, "sdk"), { recursive: true });
+  writeFileSync(join(dir, "sdk/validate.mjs"), "");
+  if (devSource !== undefined) writeFileSync(join(dir, "sdk/dev.mjs"), devSource);
+}
+const ECHO = 'console.log("ARGV " + JSON.stringify(process.argv.slice(2))); console.log("installed"); process.exitCode = Number(process.env.FAKE_EXIT || 0);';
+const argvOf = (r) => JSON.parse(/ARGV (.*)/.exec(r.text)[1]);
+
+test("push is the ninth tool and offers no --watch, --build or --adb", () => {
+  assert.equal(readTools.length + kitTools.length, 9);
+  assert.deepEqual(Object.keys(tool("kino_push").inputSchema.properties).sort(), ["dest", "device", "folder", "package", "play"]);
+  assert.match(tool("kino_push").description, /node sdk\/dev\.mjs push --watch/);
+});
+
+test("push passes only the given options to dev.mjs, in the plugin's own kit", async () => {
+  await withTmp(async (dir) => {
+    fakeKit(dir, ECHO);
+    const r = await push({ folder: dir });
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /^kit: plugin's own sdk\//);
+    assert.deepEqual(argvOf(r), ["push", "."]);
+    assert.deepEqual(argvOf(await push({ folder: dir, device: "R5CT1", package: "com.arkiv.player.light.debug", dest: "download" })),
+      ["push", ".", "--device", "R5CT1", "--package", "com.arkiv.player.light.debug", "--dest", "download"]);
+    assert.deepEqual(argvOf(await push({ folder: dir, play: true })), ["push", ".", "--play"]);
+  });
+});
+
+test("push passes extra properties nowhere: watch, build and adb are ignored", async () => {
+  await withTmp(async (dir) => {
+    fakeKit(dir, ECHO);
+    const r = await push({ folder: dir, watch: true, build: "rm -rf /", adb: "evil" });
+    assert.deepEqual(argvOf(r), ["push", "."]);
+  });
+});
+
+test("push refuses bad values before running anything", async () => {
+  await withTmp(async (dir) => {
+    fakeKit(dir, ECHO);
+    for (const bad of [{ device: "--watch" }, { device: "a\nb" }, { dest: "--adb" }, { dest: "sdcard" }, { package: "-x.y" }, { package: "nodots" }, { package: "a.b c" }, { package: "a.b", play: true }, { play: "yes" }, { device: 5 }]) {
+      const r = await push({ folder: dir, ...bad });
+      assert.equal(r.isError, true, JSON.stringify(bad));
+      assert.doesNotMatch(r.text, /ARGV/);
+    }
+    assert.equal((await push({ folder: "--watch" })).isError, true);
+    assert.equal((await push({})).isError, true);
+  });
+});
+
+test("push says to update sdk/ when the kit has no dev.mjs", async () => {
+  await withTmp(async (dir) => {
+    fakeKit(dir);
+    const r = await push({ folder: dir });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /Update sdk\/ from kinotvapp\/kino-plugin-sdk/);
+  });
+});
+
+test("push is isError when dev.mjs exits non-zero and keeps its result line", async () => {
+  await withTmp(async (dir) => {
+    fakeKit(dir, 'console.log("refused: bad signature"); process.exitCode = 1;');
+    const r = await push({ folder: dir });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /refused: bad signature/);
   });
 });

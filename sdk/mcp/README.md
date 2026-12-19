@@ -6,7 +6,7 @@ Un servidor MCP (stdio, sin dependencias, Node 18+) para que tu asistente de IA 
 
 ### Qué ofrece
 
-**8 herramientas**
+**9 herramientas**
 - `kino_docs_search`: busca en la documentación de plugins de Kino.
 - `kino_docs_read`: lee una página de la documentación.
 - `kino_contract`: devuelve el contrato (capacidades y apiVersion) leído de `contract.json`.
@@ -15,6 +15,7 @@ Un servidor MCP (stdio, sin dependencias, Node 18+) para que tu asistente de IA 
 - `kino_validate`: valida un plugin con el kit.
 - `kino_run`: ejecuta un plugin en el host de pruebas del kit.
 - `kino_sign`: genera una llave de autor, firma un manifiesto o sella un secreto por su nombre.
+- `kino_push`: instala el plugin en un aparato con Kino por el modo desarrollador (`sdk/dev.mjs push`) y devuelve la línea de resultado de Kino (instalado / pide permiso en el aparato / rechazado: motivo / modo desarrollador apagado). Necesita Kino 1.1.0 o posterior, Ajustes > Ajustes de todos los perfiles > Plugins > «Modo desarrollador de plugins» encendido, depuración adb encendida y `adb` en el PATH (o su ruta en la variable de entorno `ADB`). El primer envío pide el permiso a la persona en el aparato. No ofrece `--watch` (un proceso sin fin no cabe en una llamada): para reenviar en cada guardado, ejecuta `node sdk/dev.mjs push --watch` en una terminal. Tampoco `--build` ni `--adb`.
 
 **3 recursos**: `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md`.
 
@@ -35,7 +36,7 @@ Reemplaza `/ruta/a` por la ruta de tu clon de `kino-plugin-sdk`.
   ```
 - **Copia propia de un plugin:** dentro de un plugin tuyo que ya trae `sdk/`, usa `node sdk/mcp/server.mjs`. `kino_validate` y `kino_run` usan los scripts del `sdk/` de la carpeta del plugin cuando los tiene (igual que su `npm test`); `kino_sign` siempre usa el kit del propio servidor.
 
-También funciona como CLI: `node sdk/mcp/cli.mjs mcp | init | validate | run | seal`.
+También funciona como CLI: `node sdk/mcp/cli.mjs mcp | init | validate | run | seal | push`.
 
 ### Secretos y llaves
 
@@ -50,7 +51,7 @@ A zero-dependency MCP server (stdio, Node 18+) that lets your AI assistant write
 
 ### What it offers
 
-**8 tools**
+**9 tools**
 - `kino_docs_search`: search the Kino plugin documentation.
 - `kino_docs_read`: read a documentation page.
 - `kino_contract`: return the contract (capabilities and apiVersion) read from `contract.json`.
@@ -59,6 +60,7 @@ A zero-dependency MCP server (stdio, Node 18+) that lets your AI assistant write
 - `kino_validate`: validate a plugin with the kit.
 - `kino_run`: run a plugin on the kit's test host.
 - `kino_sign`: generate an author key, sign a manifest, or seal a secret by name.
+- `kino_push`: install the plugin on a device running Kino through developer mode (`sdk/dev.mjs push`) and return Kino's result line (installed / needs consent on the device / refused: why / developer mode off). Needs Kino 1.1.0 or later, Ajustes > Ajustes de todos los perfiles > Plugins > 'Modo desarrollador de plugins' on, adb debugging on, and `adb` in PATH (or its path in the `ADB` environment variable). The first push asks the person for consent on the device. It does not offer `--watch` (a process that never ends does not fit a tool call): to re-push on every save, run `node sdk/dev.mjs push --watch` in a terminal. Nor `--build` or `--adb`.
 
 **3 resources**: `kino://contract.json`, `kino://kino.d.ts`, `kino://AGENTS.md`.
 
@@ -79,7 +81,7 @@ Replace `/path/to` with the path of your `kino-plugin-sdk` clone.
   ```
 - **A plugin's own copy:** inside a plugin you wrote that already ships `sdk/`, use `node sdk/mcp/server.mjs`. `kino_validate` and `kino_run` use the plugin folder's own `sdk/` scripts when it has them (same as its `npm test`); `kino_sign` always uses the server's own kit.
 
-It also works as a CLI: `node sdk/mcp/cli.mjs mcp | init | validate | run | seal`.
+It also works as a CLI: `node sdk/mcp/cli.mjs mcp | init | validate | run | seal | push`.
 
 ### Secrets and keys
 
