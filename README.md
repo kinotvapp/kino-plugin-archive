@@ -1,6 +1,6 @@
 # Internet Archive plugin for Kino
 
-A plugin for the Kino video app that brings the public-domain films and classic TV of
+A plugin for the Kino video app that brings the public-domain films and cartoons of
 [archive.org](https://archive.org) into Kino's search, Home and player. It is the reference example
 for plugin authors: one manifest, one JavaScript file, no build step.
 
@@ -8,8 +8,8 @@ for plugin authors: one manifest, one JavaScript file, no build step.
 
 | Capability | How |
 | --- | --- |
-| `search` | Titles in both the `feature_films` (movies) and `classic_tv` (series) collections, up to 25 from each. Besides what was typed (`q`), it asks for the `originalTitle` and up to two of the `altTitles` Kino sends (at most four distinct titles, each cut to its head with `kino.rank.shortQuery`, all asked at once), so a Spanish title finds a film archive.org lists under its original one ("Asalto y robo de un tren" finds *The Great Train Robbery*). An item found more than once is listed once; the rest are ranked with `kino.rank.sortBySimilarity` against every title, near-misses are dropped with `kino.rank.filterRelevant` (an item whose identifier is the title itself always stays), and when Kino knows the `year`, what is from that year (±1) comes first among equals. The `type` Kino sends is only an ordering preference (the collection that matches it comes first), never a filter, because TMDB's movie/tv split does not line up with archive.org's: public-domain films and classic TV are mixed, and a title can exist as both. Characters and words that are query syntax to archive.org (`/`, `-`, `&`, `AND`, `OR`, `NOT`) are cleaned out of what the person typed. |
-| `home` | Three rows: public-domain films, classic TV and classic animation, by downloads, 30 titles each, after the person's own rows if they set addresses (see below). Each row carries a `ref`, so Kino ends it with a "Ver más" card. |
+| `search` | Titles in the `feature_films` collection, up to 25 per form asked. Besides what was typed (`q`), it asks for the `originalTitle` and up to two of the `altTitles` Kino sends (at most four distinct titles, each cut to its head with `kino.rank.shortQuery`, all asked at once), so a Spanish title finds a film archive.org lists under its original one ("Asalto y robo de un tren" finds *The Great Train Robbery*). An item found more than once is listed once; the rest are ranked with `kino.rank.sortBySimilarity` against every title, near-misses are dropped with `kino.rank.filterRelevant` (an item whose identifier is the title itself always stays), and when Kino knows the `year`, what is from that year (±1) comes first among equals. The `type` Kino sends is only an ordering preference (the collection that matches it comes first), never a filter, because TMDB's movie/tv split does not line up with archive.org's: public-domain films and classic TV are mixed, and a title can exist as both. Characters and words that are query syntax to archive.org (`/`, `-`, `&`, `AND`, `OR`, `NOT`) are cleaned out of what the person typed. |
+| `home` | Two rows: public-domain films and classic animation, by downloads, 30 titles each, after the person's own rows if they set addresses (see below). Each row carries a `ref`, so Kino ends it with a "Ver más" card. |
 | `browse` | "Ver más" on a Home row: the same query as the row, 50 titles per page, the page number as the cursor (`"2"`, `"3"`, …). |
 | `episodes` | The video files of an item, in natural order. Files named `S01E02` get that season and number; otherwise they are numbered 1, 2, 3 in order. |
 | `resolve` | The file to play: the item's own mp4/m4v/webm, or the best mp4 archive.org derived from the original (`.avi`, `.mpg`, `.mkv`, `.divx`...). Sibling `.vtt`/`.srt` files become subtitles. |
@@ -33,7 +33,7 @@ example to copy for a plugin with a mini-app (the code is the second half of `pl
   edge to edge under the status bar and the controls keep clear of the context's `insets`. A Kino without it gets one compact
   bar (`AppBar` with `mergeWithKinoBar` and `dense`) with the same content.
 - **Floating controls** over the picture, in one `Stack` with `positioned` children: a round pill with the name and a chevron
-  (it opens the sections menu: *Películas*, *TV clásica*, *Animación*, *Mis direcciones* if the person set addresses,
+  (it opens the sections menu: *Películas*, *Animación*, *Mis direcciones* if the person set addresses,
   *Mi lista*, *Ver todo*, *Ajustes*) and a round search button (the field takes its place; it calls the same `search` as
   Kino's own search and draws a `titleGrid`). Kino draws its own Close at the top end. On a TV the sections are tabs in a row on top.
 - **Carousel** (`PageView`, autoplay 6 s): each page is a `Stack` with the picture, a dark scrim (a `data:` PNG), a label box
@@ -139,6 +139,9 @@ Your AI assistant can also write and check plugins with this kit's MCP server: s
 The code in this repository is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 kinotvapp.
 
 ## License note
+
+The plugin's own lists hold only what is free in the United States by age (released 96 or more calendar years ago, from 1912 on)
+and a short list of later classics checked one by one (`CHECKED` in `plugin.js`). An uploader's "public domain" mark alone is not enough.
 
 What this plugin plays is not ours to license: the videos are public domain or carry the license
 their uploader chose on archive.org. Check an item's page before you reuse or redistribute it.

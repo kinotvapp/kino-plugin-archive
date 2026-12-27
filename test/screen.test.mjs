@@ -102,7 +102,7 @@ test("immersive: a pill with a menu and a search button float over the page, cle
   const menu = await t.send("menu", { state: state({ tab: "films" }) });
   assert.deepEqual(menu.dropped, []);
   const labels = JSON.stringify(menu.answer.menu);
-  for (const word of ["Películas", "TV clásica", "Animación", "Mi lista", "Ver todo", "Ajustes"]) assert.ok(labels.includes(word), word);
+  for (const word of ["Películas", "Animación", "Mi lista", "Ver todo", "Ajustes"]) assert.ok(labels.includes(word), word);
   assert.ok(menu.answer.menu.items.length <= 8);
 });
 
@@ -165,9 +165,9 @@ test("a mood tile opens Ver todo filtered by that archive.org subject", async ()
 
 test("changing tab loads that collection; Mi lista needs no network", async () => {
   const t = await setup();
-  const tv = await t.send("tab", { value: "tv", state: state() });
-  assert.deepEqual(tv.dropped, []);
-  assert.equal(tv.answer.state.tab, "tv");
+  const cartoons = await t.send("tab", { value: "cartoons", state: state() });
+  assert.deepEqual(cartoons.dropped, []);
+  assert.equal(cartoons.answer.state.tab, "cartoons");
   const before = t.asked.length;
   const list = await t.send("tab", { value: "list", state: state() });
   assert.equal(t.asked.length, before, "no request for Mi lista");
@@ -206,11 +206,11 @@ test("search shows results from the same archive.org search `search` uses, in a 
 
 test("the Ver todo route filters, sorts and loads more", async () => {
   const t = await setup();
-  const all = await t.send("all", { arg: "tv", state: state() });
+  const all = await t.send("all", { arg: "cartoons", state: state() });
   assert.deepEqual(all.dropped, []);
   assert.equal(all.answer.route.push, "all");
-  assert.deepEqual(all.answer.route.params, { tab: "tv" });
-  const route = { name: "all", params: { tab: "tv" } };
+  assert.deepEqual(all.answer.route.params, { tab: "cartoons" });
+  const route = { name: "all", params: { tab: "cartoons" } };
   const r = await t.draw({ route, state: state(all.answer.state) });
   assert.deepEqual(r.dropped, []);
   assert.equal(ofType(r.tree, "chips").length, 2, "sort and decade");
@@ -268,11 +268,11 @@ test("when archive.org is down the screen says so kindly and offers Reintentar, 
 test("every list asks archive.org only for items with a playable video, so Ver ahora never lands on a video-less item", async () => {
   const t = await setup();
   const opened = await t.send("open");
-  await t.send("all", { arg: "tv", state: state() });
+  await t.send("all", { arg: "cartoons", state: state() });
   await t.send("search", { arg: "metropolis", state: state() });
   await t.plugin.widget();
   const queries = t.asked.map((u) => new URL(u).searchParams.get("q"));
-  assert.ok(queries.length >= 9);
+  assert.ok(queries.length >= 8);
   for (const q of queries) assert.ok(q.includes('format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")') && q.includes("mediatype:(movies)"), q);
   // and the rows are poster cards (small on a phone), with no wide backdrop in their items
   const r = await t.draw({ state: state(opened.answer.state) });

@@ -41,10 +41,10 @@ async function run(fn, args, config, fetchImpl) {
 }
 
 const PLAYABLE_Q = 'mediatype:(movies) AND format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
-const PD_Q = '(licenseurl:(*publicdomain*) OR (year:[1900 TO 1963] AND -licenseurl:[* TO *])) AND NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx)';
-const BUILT_IN = ["films", "tv", "cartoons"];
-/** What the three built-in rows need, so a Home run has no empty row for the checker to drop. */
-const builtIns = { feature_films: [doc("f1", "Film")], classic_tv: [doc("t1", "TV")], animationandcartoons: [doc("c1", "Cartoon")] };
+const FREE_YEARS = "year:[1912 TO " + (new Date().getFullYear() - 96) + "]";
+const BUILT_IN = ["films", "cartoons"];
+/** What the two built-in rows need, so a Home run has no empty row for the checker to drop. */
+const builtIns = { feature_films: [doc("f1", "Film")], animationandcartoons: [doc("c1", "Cartoon")] };
 
 test("the manifest declares six address slots, each with an optional category, and Kino accepts it", async () => {
   const r = await validate(root);
@@ -56,6 +56,18 @@ test("the manifest declares six address slots, each with an optional category, a
   const expected = [];
   for (let i = 1; i <= 6; i++) expected.push(["url" + i, "url", false], ["cat" + i, "text", false]);
   assert.deepEqual(m.settings.map((s) => [s.key, s.type, !!s.required]), expected);
+});
+
+test("the plugin's own lists go by a work's age, never by the uploader's word alone", async () => {
+  const { fetchImpl, asked } = archive({ answers: builtIns });
+  await run("home", [], {}, fetchImpl);
+  const queries = searches(asked);
+  assert.equal(queries.length, 2);
+  for (const q of queries) {
+    assert.ok(q.includes("(" + FREE_YEARS + " AND licenseurl:(*publicdomain*)) OR (" + FREE_YEARS + " AND -licenseurl:[* TO *]) OR identifier:("), q);
+    assert.equal(q.split("licenseurl:(*publicdomain*)").length, 2, "a public-domain mark never counts without the year");
+    for (const word of ['"his_girl_friday"', "Johann Schwarzer", "mickey", '"birth of a nation"']) assert.ok(q.includes(word), word);
+  }
 });
 
 test("without addresses the Home is what it always was", async () => {
@@ -247,8 +259,8 @@ test("each title is asked by its head, so a subtitle archive.org lacks does not 
   const { fetchImpl, asked } = archive({ answers: { "title:(Nosferatu) AND": [doy("nosferatu-1922_202504", "Nosferatu (1922)", "1922")] } });
   const out = await run("search", [searchOf({ q: "Nosferatu, el vampiro", originalTitle: "Nosferatu, eine Symphonie des Grauens" })], {}, fetchImpl);
   assert.deepEqual(out.items.map((i) => i.id), ["nosferatu-1922_202504"]);
-  // Both heads are "Nosferatu": one form, asked once per collection.
-  assert.deepEqual(searches(asked).map((q) => q.split(" AND ")[0]), ["title:(Nosferatu)", "title:(Nosferatu)"]);
+  // Both heads are "Nosferatu": one form, asked once.
+  assert.deepEqual(searches(asked).map((q) => q.split(" AND ")[0]), ["title:(Nosferatu)"]);
 });
 
 test("with the year known, the film from that year (give or take one) comes first", async () => {
@@ -266,13 +278,13 @@ test("with the year known, the film from that year (give or take one) comes firs
   assert.deepEqual(out.items.map((i) => i.id), ["nosferatu-1923", "nosferatu-1922", "nosferatu-noyear", "nosferatu-1979"]);
 });
 
-test("an item found by several titles, or in both collections, is listed once", async () => {
+test("an item found by several titles is listed once", async () => {
   const same = doy("the-kid-1921", "The Kid", "1921");
   const { fetchImpl, asked } = archive({ answers: { "title:(El chico)": [same], "title:(The Kid)": [same, doy("the-kid-tv", "The Kid", "1921")] } });
   // "Metrópolis" and "Metropolis" are one title: asked once.
   const out = await run("search", [searchOf({ q: "El chico", originalTitle: "The Kid", altTitles: ["Metrópolis", "Metropolis"] })], {}, fetchImpl);
   assert.deepEqual(out.items.map((i) => i.id), ["the-kid-1921", "the-kid-tv"]);
-  assert.equal(searches(asked).filter((q) => /^title:\(Metr/.test(q)).length, 2);
+  assert.equal(searches(asked).filter((q) => /^title:\(Metr/.test(q)).length, 1);
 });
 
 test("a near-miss is dropped, but an item whose identifier is the title stays", async () => {
@@ -285,21 +297,22 @@ test("a near-miss is dropped, but an item whose identifier is the title stays", 
   assert.deepEqual(out.items.map((i) => i.id).sort(), ["general-1926", "thegeneral"]);
 });
 
-test("at most four titles are asked, two requests each, however many Kino sends", async () => {
+test("at most four titles are asked, one request each, however many Kino sends", async () => {
   const { fetchImpl, asked } = archive({ answers: {} });
   const altTitles = ["Uno largo", "Dos largo", "Tres largo", "Cuatro largo", "Cinco largo"];
   await run("search", [searchOf({ q: "Cero largo", originalTitle: "Original largo", altTitles })], {}, fetchImpl);
   const heads = searches(asked).map((q) => q.split(" AND ")[0]);
-  assert.equal(asked.length, 8);
+  assert.equal(asked.length, 4);
   assert.deepEqual([...new Set(heads)], ["title:(Cero largo)", "title:(Original largo)", "title:(Uno largo)", "title:(Dos largo)"]);
 });
 
 test("without an original title a search asks exactly what it always did", async () => {
-  const { fetchImpl, asked } = archive({ answers: { "collection:(feature_films)": [doy("f1", "Casablanca", "1942")], "collection:(classic_tv)": [doy("t1", "Casablanca", "1955")] } });
+  const { fetchImpl, asked } = archive({ answers: { "collection:(feature_films)": [doy("f1", "Casablanca", "1942")] } });
   const out = await run("search", [searchOf({ q: "Casablanca" })], {}, fetchImpl);
-  assert.deepEqual(out.items.map((i) => [i.id, i.kind]), [["f1", "movie"], ["t1", "series"]]);
+  assert.deepEqual(out.items.map((i) => [i.id, i.kind]), [["f1", "movie"]]);
   // Since 1.5.1 every list asks only for items that hold a playable video format (see PLAYABLE in plugin.js).
-  assert.deepEqual(searches(asked), ["title:(Casablanca) AND collection:(feature_films) AND " + PLAYABLE_Q + " AND " + PD_Q, "title:(Casablanca) AND collection:(classic_tv) AND " + PLAYABLE_Q + " AND " + PD_Q]);
+  assert.equal(searches(asked).length, 1);
+  assert.ok(searches(asked)[0].startsWith("title:(Casablanca) AND collection:(feature_films) AND " + PLAYABLE_Q + " AND ((" + FREE_YEARS));
 });
 
 test("the person's addresses are searched by every title in one request", async () => {

@@ -1,4 +1,4 @@
-// Kino plugin: Internet Archive (archive.org) — public-domain films and classic TV.
+// Kino plugin: Internet Archive (archive.org) — public-domain films and cartoons.
 // Declared hosts: archive.org and *.archive.org (downloads redirect to a storage node such as
 // dn720705.ca.archive.org).
 
@@ -14,14 +14,26 @@ const FORMAT_RANK = ["h.264", "h.264 hd", "mpeg4", "512kb mpeg4"];
 // own list of the file formats an item holds, so asking for the playable ones leaves those items out of every list.
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES = "mediatype:(movies) AND " + PLAYABLE;
-// Public domain only (Google Play review): the collections are open to any uploader, so an item counts only if archive.org marks it
-// public domain (licenseurl) or it is a pre-1964 item with no license at all; items under any other license (CC BY-ND, ...) are out.
-// Adult and exploitation titles are excluded by subject and title. Applies to the plugin's own lists, not to addresses the person adds.
-const PUBLIC_DOMAIN = "(licenseurl:(*publicdomain*) OR (year:[1900 TO 1963] AND -licenseurl:[* TO *]))";
-const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx)';
-const CURATED = " AND " + MOVIES + " AND " + PUBLIC_DOMAIN + " AND " + NOT_ADULT;
+// Public domain by AGE, never by what an uploader says: archive.org's collections are open to anyone, `licenseurl` is the uploader's
+// word (a 1995 series was marked public domain) and many works of 1931-1963 had their copyright renewed. In the US a work is free on
+// January 1st, 96 years after its release: up to 1930 during 2026, up to 1931 from 2027 on. An upload under another license is out.
+// From 1912: older uploads mix in erotic shorts and other footage no store accepts; the good ones are in CHECKED.
+const FREE_BY_AGE = "year:[1912 TO " + (new Date().getFullYear() - 96) + "]";
+// Checked one by one (2026-12-26). The first line is before 1912. The rest are on Wikipedia's "List of films in the public domain in
+// the United States" as "Copyright not renewed", and archive.org marks these very uploads public domain. Add one only the same way.
+const CHECKED = [
+  "le-voyage-dans-la-lune-1902-georges-melies", "The_Impossible_Voyage", "TheGreatTrainRobbery1903_201307", "Frankenstein_1910",
+  "his_girl_friday", "doa_1949", "Detour", "TheStranger_0", "suddenly", "angel_and_the_badman", "meet_john_doe", "NothingSacred", "AStarIsBorn",
+  "penny_serenade", "royal_wedding", "The_Little_Shop_of_Horrors.mpeg", "gullivers_travels1939", "BeatTheDevil1953", "kansascityconfidencial",
+  "Martha_Ivers", "fathers-little-dividend-1951_202402",
+];
+const PUBLIC_DOMAIN = "((" + FREE_BY_AGE + " AND licenseurl:(*publicdomain*)) OR (" + FREE_BY_AGE + " AND -licenseurl:[* TO *]) OR identifier:(" + CHECKED.map((id) => '"' + id + '"').join(" OR ") + "))";
+const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx) AND NOT creator:("Johann Schwarzer")';
+// Free by age but left out: characters that are still trademarks, racist titles, and compilations that mix both in.
+const LEFT_OUT = 'NOT title:(mickey OR disney OR sigmaboat OR "steamboat willie" OR "plane crazy" OR "barn dance" OR "gallopin gaucho" OR sprague OR bosko OR "congo jazz" OR "hold anything" OR "sinkin in the bathtub" OR "box car blues" OR "booze hangs high" OR cannibals OR "birth of a nation" OR "uncle tom" OR "africa speaks" OR ingagi OR haxan) AND NOT identifier:(*publicdomainanimation)';
+// All of this applies to the plugin's own lists, not to the addresses the person adds.
+const CURATED = " AND " + MOVIES + " AND " + PUBLIC_DOMAIN + " AND " + NOT_ADULT + " AND " + LEFT_OUT;
 const FILMS = "collection:(feature_films)" + CURATED;
-const TV = "collection:(classic_tv)" + CURATED;
 const CARTOONS = "collection:(animationandcartoons)" + CURATED;
 
 // kino.log never breaks what it reports on: in Kino 0.9.43 release builds a call to it threw (an R8 rename),
@@ -229,7 +241,7 @@ function squash(text) {
 }
 
 // How many forms of the title are asked of archive.org: what was typed, the original title and at
-// most two of Kino's other titles. Each form is two requests (films and TV), all sent at once, so a
+// most two of Kino's other titles. Each form is one request, all sent at once, so a
 // search stays far under the 60 requests and 15 seconds of one call.
 const MAX_FORMS = 4;
 
@@ -273,15 +285,6 @@ export async function search(query) {
   const text = forms[0];
   const titleQuery = (form) => "title:(" + form + ")";
   const anyTitle = forms.length === 1 ? titleQuery(text) : "(" + forms.map(titleQuery).join(" OR ") + ")";
-  // Both collections are always searched: `type` is only a hint. Kino sends it from TMDB's movie/tv
-  // split, which does not line up with archive.org's (public-domain films and classic TV are mixed,
-  // and a title can be in both), so filtering by it lost real matches. It only decides which group
-  // comes first.
-  const groups = [
-    { kind: "movie", where: FILMS },
-    { kind: "series", where: TV },
-  ];
-  if (query.type === "series") groups.reverse();
   const out = [];
   const seen = new Set();
   // What is inside the person's own addresses comes first, as archive.org lists it: the person chose
@@ -310,36 +313,19 @@ export async function search(query) {
       log("search in the person's addresses failed", e.message);
     }
   }
-  // Every form in both collections, all at once. A form archive.org fails on is left out; only when
-  // every one fails does the search fail.
-  const asks = [];
-  for (const group of groups) {
-    for (const form of forms) {
-      asks.push(
-        (async () => {
-          try {
-            return { group, found: await docs(titleQuery(form) + " AND " + group.where, 25) };
-          } catch (e) {
-            return { group, error: e };
-          }
-        })()
-      );
-    }
-  }
-  const answers = await Promise.all(asks);
-  if (answers.every((a) => a.error)) throw answers[0].error;
+  // Every form at once. A form archive.org fails on is left out; only when every one fails does the search fail.
+  const answers = await Promise.allSettled(forms.map((form) => docs(titleQuery(form) + " AND " + FILMS, 25)));
+  if (answers.every((a) => a.status === "rejected")) throw answers[0].reason;
   const found = [];
   for (const a of answers) {
-    if (a.error) {
-      log("search failed for one title", a.error.message);
+    if (a.status === "rejected") {
+      log("search failed for one title", a.reason.message);
       continue;
     }
-    for (const d of a.found) {
-      // An item can be in both collections, or be found by several forms: it is listed once, as the
-      // kind of the group that came first.
-      if (seen.has(d.identifier)) continue;
+    for (const d of a.value) {
+      if (seen.has(d.identifier)) continue; // found by several forms: listed once
       seen.add(d.identifier);
-      found.push(toItem(d, a.group.kind));
+      found.push(toItem(d, "movie"));
     }
   }
   // Ranked against every title Kino knows for the work and every form asked: what shares most of
@@ -357,7 +343,6 @@ export async function search(query) {
 // Home rows; each one's id is also its "Ver más" ref (the browse capability).
 const ROWS = [
   { id: "films", title: "Películas de dominio público", query: FILMS, kind: "movie" },
-  { id: "tv", title: "Televisión clásica", query: TV, kind: "series" },
   { id: "cartoons", title: "Animación clásica", query: CARTOONS, kind: "movie" },
 ];
 const ROW_SIZE = 30;
@@ -546,12 +531,11 @@ const tw = (es, en, k = "text") => ({ [k]: es, [k + "En"]: en });
 // ---- The sections: the same collections `home` and `browse` already use (ROWS), plus two of the person's own ---------------
 const TAB_NAMES = {
   films: ["Películas", "Films"],
-  tv: ["TV clásica", "Classic TV"],
   cartoons: ["Animación", "Animation"],
   mine: ["Mis direcciones", "My addresses"],
   list: ["Mi lista", "My list"],
 };
-const TAB_ICONS = { films: "movie", tv: "tv", cartoons: "star", mine: "link", list: "heart" };
+const TAB_ICONS = { films: "movie", cartoons: "star", mine: "link", list: "heart" };
 // "Mis direcciones" shows only when the person filled addresses in Configurar; "Mi lista" is always there.
 function screenTabs() {
   return [...ROWS.map((r) => r.id), ...(sources().length ? ["mine"] : []), "list"];
@@ -560,8 +544,6 @@ function screenTabs() {
 // Moods: tiles that open "Ver todo" already filtered by an archive.org subject (each one checked to have titles in its collection).
 const MOODS = {
   films: [["comedy", "Comedia", "Comedy"], ["horror", "Terror", "Horror"], ["science fiction", "Ciencia ficción", "Sci-fi"], ["western", "Westerns", "Westerns"], ["film noir", "Cine negro", "Film noir"], ["silent", "Cine mudo", "Silent film"]],
-  tv: [["comedy", "Comedia", "Comedy"], ["western", "Westerns", "Westerns"], ["science fiction", "Ciencia ficción", "Sci-fi"], ["crime", "Crimen", "Crime"], ["drama", "Drama", "Drama"], ["horror", "Terror", "Horror"]],
-  cartoons: [["comedy", "Comedia", "Comedy"], ["horror", "Terror", "Horror"], ["science fiction", "Ciencia ficción", "Sci-fi"], ["silent", "Cine mudo", "Silent film"], ["musical", "Musicales", "Musicals"]],
 };
 const MOOD_ROLES = ["primaryContainer", "surfaceVariant"]; // alternating tile colours
 const subjectClause = (subject) => ' AND subject:("' + subject.replace(/"/g, "") + '")';
@@ -588,7 +570,7 @@ const goTitle = (c) => ({ ref: c.ref, kind: c.kind, id: c.id, title: c.title });
 
 // ---- Loading a section (only in screenEvent) -------------------------------------------------------------------------------
 const RAIL_SIZE = 20;
-const DECADES = [1930, 1940, 1950];
+const DECADES = [1930, 1920, 1910];
 const MAX_HERO = 5;
 const tabCache = new Map(); // the runtime may close when idle: the state, not this, is the source of truth; this only saves requests
 
@@ -938,7 +920,7 @@ function allView(c) {
     appBar: { type: "AppBar", mergeWithKinoBar: true, dense: true, divider: false, leading: back, ...(g && g.topic ? tw(g.topicLabel[0], g.topicLabel[1], "title") : tw(names[0], names[1], "title")) },
     body: { type: "SingleChildScrollView", key: "all-" + row.id, padding: PAD, gap: 12, children: [
       chip("sort", [{ value: "downloads", ...tw("Más vistos", "Most watched", "label") }, { value: "recent", ...tw("Recientes", "Recent", "label") }, { value: "title", ...tw("Título", "Title", "label") }], g ? g.sort : "downloads"),
-      chip("decade", [{ value: "all", ...tw("Todas", "All", "label") }, ...[1930, 1940, 1950, 1960].map((d) => ({ value: String(d), ...tw(d + "s", d + "s", "label") }))], g ? g.decade : "all"),
+      chip("decade", [{ value: "all", ...tw("Todas", "All", "label") }, ...(row.id === "films" ? [1910, 1920, 1930, 1940, 1950] : [1910, 1920, 1930]).map((d) => ({ value: String(d), ...tw(d + "s", d + "s", "label") }))], g ? g.decade : "all"),
       gridSkeleton("gridLoading", true),
       { type: "Column", key: "gridBody", children: [
         !g ? gridSkeleton("gridWait") : g.error ? failure("gridError", "filter", "retry") :
