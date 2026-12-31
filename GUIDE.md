@@ -3245,7 +3245,7 @@ and shows the consent line.
 ### AI providers (`aiProvider`, apiVersion 44)
 
 Kino's AI answers Kinobot, "Para ti", the fun facts and the other plugins' [`kino.ai.ask`](#kinos-text-ai-ai). A plugin that
-declares `aiProvider` (Kino 1.2.0, not released yet) **can be that AI**: installed, it replaces Kino's own; the newest installed one when there
+declares `aiProvider` (Kino 1.2.0) **can be that AI**: installed, it replaces Kino's own; the newest installed one when there
 are several. It may be your only capability, or be added to a plugin that keeps its own `apiVersion`:
 `"enhancements": { "44": { "capabilities": ["aiProvider"] } }`. You export one function, `aiAnswer(req)`.
 
@@ -3676,7 +3676,7 @@ node sdk/run.mjs . theme
 ### Home sections and covers (`homeSections`, apiVersion 44)
 
 The phone's Home is one page per tab (Para ti, Películas, Series, Anime, Manga, Doramas, Infantil) that each person arranges
-piece by piece. A plugin that declares `homeSections` (Kino 1.2.0, not released yet) offers pieces of its own: **sections** (a top ten, a card
+piece by piece. A plugin that declares `homeSections` (Kino 1.2.0) offers pieces of its own: **sections** (a top ten, a card
 that changes every day, a row) and **covers** (what a tab opens with), drawn with the nodes of a
 [screen](#13-screens-screen-apiversion-14). None of them enters by itself: the person adds it in the Home's editor, under your
 plugin's name, and moves or removes it like Kino's own. Phone only: not on the TV, the desktop or the web. (The widget of the

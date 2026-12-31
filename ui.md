@@ -3820,7 +3820,7 @@ Style properties (Task 17), every one per size, each a token or a colour role, n
 <a id="drawing"></a>
 ### Drawing (apiVersion 44)
 
-Free colours, gradients, slanted shapes, tilted labels and italic text, as node properties. They need Kino 1.2.0 (not released yet) and apiVersion 44 (declared, or
+Free colours, gradients, slanted shapes, tilted labels and italic text, as node properties. They need Kino 1.2.0 and apiVersion 44 (declared, or
 `enhancements["44"]`) and `caps.includes("drawing")`: check it before relying on them. Below that a hex or a gradient is no
 colour role (dropped) and `polygon`, `rotate` and `italic` are dropped, each logged. All of them take per-size values. A
 malformed value drops only that property, a number out of range is clamped, a property on a node that does not take it is
@@ -3867,7 +3867,7 @@ it, and the content is cut, never distorted. A slanted sign:
 ```
 
 <a id="own-font"></a>
-**Your own font** (Kino 1.2.0, not released yet). A `Text` may be drawn in a font file your plugin ships (declared in the manifest's
+**Your own font** (Kino 1.2.0). A `Text` may be drawn in a font file your plugin ships (declared in the manifest's
 [`screen.fonts`](README.md#the-manifests-screen-block)): `font` is its `id`, `size` its size in sp, 10 to 96 (clamped), grown by 1.25
 on the TV; the person's font scale still applies. With `maxLines: 1`, a text that only that scale makes too wide is drawn smaller
 until it fits, never below its size at a scale of 1; if it does not fit even then, it ends in an ellipsis. With a `size`, each line is
@@ -4144,7 +4144,7 @@ ones come and go. Left and Right on the remote walk the buttons; there is no foc
 <a id="home-sections"></a>
 ## Home sections
 
-A section or a cover of the phone's Home (apiVersion 44, capability `homeSections`, Kino 1.2.0, not released yet) is a tree of these same nodes,
+A section or a cover of the phone's Home (apiVersion 44, capability `homeSections`, Kino 1.2.0) is a tree of these same nodes,
 answered by `homeSection` as `{ root, ttlMinutes }`. The guide's
 [Home sections and covers](README.md#home-sections-and-covers-homesections-apiversion-44) has the manifest, a whole plugin, what
 the call gets and every limit. What changes from a screen:
