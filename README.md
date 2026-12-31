@@ -25,7 +25,7 @@ are dropped by Kino, whose episode numbers start at 1.
 
 ## The screen
 
-The plugin also has a screen of its own (since 1.5.0, redesigned in 1.6.0): press *Internet Archive* in the TV's side menu, or its chip on the phone's Inicio. It is the
+The plugin also has a screen of its own (since 1.5.0, redesigned in 1.6.0): open *Internet Archive* from Kino's "Plugins" button (phone and TV). It is the
 example to copy for a plugin with a mini-app (the code is the second half of `plugin.js`, commented for learning; guide:
 [GUIDE.md section 13](GUIDE.md), components: [ui.md](ui.md)). It has Kino's modern look:
 
