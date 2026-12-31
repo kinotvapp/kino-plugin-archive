@@ -18,7 +18,7 @@ const manifest = (extra = {}) => ({ id: "ytm", name: "YT", version: "1.0.0", api
 test("visualBrowser: the contract's numbers", () => {
   const V = contract.visualBrowser;
   assert.equal(V.apiVersion, 20);
-  assert.equal(contract.maxApiVersion, 42);
+  assert.equal(contract.maxApiVersion, 44);
   assert.deepEqual([V.maxTimeoutMs, V.minTimeoutMs, V.maxCookies, V.maxCookieChars, V.maxHtmlChars], [600000, 5000, 64, 16384, 2000000]);
   assert.deepEqual(V.errorCodes, ["bad_args", "forbidden", "unavailable", "busy", "store_failed"]);
   assert.deepEqual(V.fromFunctions, contract.qr.fromFunctions);

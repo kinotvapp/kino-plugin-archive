@@ -898,7 +898,7 @@ function deviceFor(device, env) {
  * kino.device (Kino 0.9.55, contract.kinoDevice): [device] ("phone" or "tv", run.mjs --device), else env KINO_DEVICE,
  * else "phone". Anything else throws: a typo must not silently test the other UI.
  */
-export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang = "es-CO", device = undefined, storageFile = null, cookiesFile = null, secretsFile = null, config = {}, record = null, replay = null, fetchImpl = globalThis.fetch, metaFixture = undefined, tmdbKey = undefined, tmdbFixture = undefined, thumbnailFixture = undefined, nuvioFixture = undefined, libraryFixture = undefined, libraryRevoked = false, callFunction = null, env = process.env, now = Date.now, syncCall = false, qrScan = undefined, visualBrowser = undefined, deliverScreenEvent = undefined, room = undefined, roomRevoked = false, ai = undefined, aiRevoked = false, identityRevoked = false, queueRevoked = false, entryFile = null, noticesFile = null, notificationsRevoked = false, coinsRevoked = false, shared = undefined, jobsOn = [], protocol = undefined, catalogFreeBytes = undefined } = {}) {
+export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang = "es-CO", device = undefined, storageFile = null, cookiesFile = null, secretsFile = null, config = {}, record = null, replay = null, fetchImpl = globalThis.fetch, metaFixture = undefined, tmdbKey = undefined, tmdbFixture = undefined, thumbnailFixture = undefined, nuvioFixture = undefined, libraryFixture = undefined, libraryRevoked = false, callFunction = null, env = process.env, now = Date.now, syncCall = false, qrScan = undefined, visualBrowser = undefined, deliverScreenEvent = undefined, room = undefined, roomRevoked = false, ai = undefined, aiRevoked = false, identityRevoked = false, queueRevoked = false, entryFile = null, noticesFile = null, notificationsRevoked = false, coinsRevoked = false, shared = undefined, jobsOn = [], protocol = undefined, catalogFreeBytes = undefined, pluginRepo = null } = {}) {
   const f = contract.fetch;
   // [syncCall]: this kino runs a syncProvider's syncPull/syncPush (contract.fetch.syncCall): its requests and responses may
   // carry the declared blob, ceil(sync.maxBlobBytes * 4/3) + envelopeChars, like the app; every other call keeps the defaults.
@@ -966,6 +966,34 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
       const ok = manifest && Array.isArray(manifest.capabilities) && manifest.capabilities.includes("syncProvider") && manifest.sync && manifest.sync.mode === "realtime";
       if (!ok) throw Object.assign(new Error('kino.sync.remoteChanged() needs the "syncProvider" capability with "sync": { "mode": "realtime" }'), { code: "not_allowed" });
       if (!remoteChangedLogged) { remoteChangedLogged = true; logLine("[kino.sync.remoteChanged]", ["Kino would pull now (it accepts one signal every 30 s; this line is logged once)"]); }
+    }),
+  });
+  // kino.haptics (contract.additiveFromApp["kino.haptics.vibrate"]): the kit has no motor. It checks the call the way Kino does
+  // (the limits of KinoWebPage.Haptics), logs it and answers true.
+  const hapticTimes = [];
+  const kinoHaptics = Object.freeze({
+    available: true,
+    vibrate: Object.freeze(async function vibrate(pattern, options) {
+      await null;
+      const bad = (why) => kinoError("bad_args", "kino.haptics.vibrate: " + why);
+      const raw = typeof pattern === "number" ? [pattern] : pattern;
+      if (!Array.isArray(raw)) throw bad("pattern must be a number or an array");
+      if (raw.length > 20) throw bad("pattern has more than 20 entries");
+      const pulses = Array.from(raw, (ms) => {
+        if (typeof ms !== "number" || Number.isNaN(ms)) throw bad("pattern must be numbers");
+        return Math.min(500, Math.max(0, Math.trunc(ms)));
+      });
+      const total = pulses.reduce((a, b) => a + b, 0);
+      if (total > 5000) throw bad("pattern is longer than 5000 ms");
+      if (total === 0) throw bad("pattern is all zeros");
+      const s = Number(options?.strength ?? 1);
+      const strength = Number.isNaN(s) ? 1 : Math.min(1, Math.max(0, s));
+      const t = now();
+      while (hapticTimes.length > 0 && t - hapticTimes[0] >= 1000) hapticTimes.shift();
+      if (hapticTimes.length >= 10) throw kinoError("rate_limited", "at most 10 vibrate calls per second");
+      hapticTimes.push(t);
+      logLine("[kino.haptics.vibrate]", [`Kino would vibrate ${JSON.stringify(pulses)} ms at strength ${strength}`]);
+      return true;
     }),
   });
   const kinoSeed = Object.freeze(function seed(session) {
@@ -2757,6 +2785,10 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     lang,
     // contract.additiveFromApp["kino.pluginApiVersion"]: the plugin's feature apiVersion (base or highest applied enhancement).
     pluginApiVersion: featureApiVersion(manifest),
+    // contract.additiveFromApp["kino.pluginVersion"] / ["kino.pluginRepo"]: the manifest's version, and "owner/name" of a
+    // GitHub install (the `pluginRepo` option; null, as for a plugin not installed from GitHub).
+    pluginVersion: manifest.version,
+    pluginRepo,
     // Kino 0.9.55 (contract.additiveFromApp["kino.fetchAnyHost"]): true when this install's kino.fetch reaches any public host.
     fetchAnyHost: anyHost,
     // Kino 0.9.55 (contract.additiveFromApp["kino.device"]): the UI Kino shows, "phone" or "tv".
@@ -2765,11 +2797,13 @@ export function createKino(manifest, { appVersion = "sdk", filesDir = null, lang
     seed: kinoSeed,
     // Kino 0.9.74 (contract.additiveFromApp["kino.sync.remoteChanged"]): a realtime syncProvider signals its remote changed.
     sync: kinoSync,
+    // contract.additiveFromApp["kino.haptics.vibrate"]: vibration while the plugin's own screen is on display.
+    haptics: kinoHaptics,
     // apiVersion 14 (contract.manifest.screen.widgets): the widgets this Kino draws (their older names) and the type names the
     // docs list (contract.manifest.screen.aliases.names), for feature detection; `version` is the screen contract's own, 1
     // until a widget changes meaning. httpImages (contract.additiveFromApp["kino.screen.httpImages"], Kino 0.9.88):
     // a screen's pictures may be http on a public host, as a poster; the kit checks them that way (screen.mjs screenPicture).
-    screen: Object.freeze({ widgets: Object.freeze([...contract.manifest.screen.widgets]), names: Object.freeze([...contract.manifest.screen.aliases.names]), version: 1, [contract.manifest.screen.httpImages.flag]: true }),
+    screen: Object.freeze({ widgets: Object.freeze([...contract.manifest.screen.widgets]), names: Object.freeze([...contract.manifest.screen.aliases.names]), version: 1, [contract.manifest.screen.httpImages.flag]: true, [contract.manifest.screen.videoStartAtMs.flag]: true }),
     fetch: fetchGated,
     fetchConnectTo: true,
     html: Object.freeze({
@@ -3048,6 +3082,7 @@ export function signingLane(kino) {
     meta: async () => { throw why("kino.meta"); },
     tmdb: async () => { throw why("kino.tmdb"); },
     image: Object.freeze({ thumbnail: async () => { throw why("kino.image"); } }),
+    haptics: Object.freeze({ available: false, vibrate: async () => { throw why("kino.haptics"); } }),
     nuvio: Object.freeze({ available: async () => { throw why("kino.nuvio"); }, use: async () => { throw why("kino.nuvio"); }, scrapers: async () => { throw why("kino.nuvio"); }, streams: async () => { throw why("kino.nuvio"); } }),
     ...(kino.library ? { library: Object.freeze({ watched: async () => { throw why("kino.library"); }, saved: async () => { throw why("kino.library"); }, ...(kino.library.stats ? { stats: async () => { throw why("kino.library"); } } : {}) }) } : {}),
     ...(kino.room ? { room: Object.freeze(Object.fromEntries(contract.kinoRoom.functions.map((n) => [n, async () => { throw why("kino.room"); }]))) } : {}),

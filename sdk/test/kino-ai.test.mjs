@@ -35,7 +35,7 @@ test("the contract pins kino.ai's limits, codes and lines", () => {
   assert.deepEqual(A.errorCodes, ["unavailable", "rate_limited", "too_large", "timeout", "refused"]);
   assert.deepEqual(A.fromFunctions, ["action", "panelAction", "screenEvent"]);
   assert.equal(A.fromJob, contract.kinoJobs.export);
-  assert.deepEqual(A.limits, { maxPromptBytes: 8192, maxSystemBytes: 2048, maxChars: 4096, defaultMaxChars: 2048, perMinute: 30, perDay: 500, maxInFlight: 2, timeoutMs: 20000, maxRequestChars: 65536, devicePerDay: 1500, deviceMaxInFlight: 3, dispatcherMaxRequests: 3, attemptTimeoutMs: 8000, maxTools: 16, maxToolParametersBytes: 8192, maxMessages: 40, afterPressMs: 30000 });
+  assert.deepEqual(A.limits, { maxPromptBytes: 8192, maxSystemBytes: 2048, maxChars: 4096, defaultMaxChars: 2048, perMinute: 30, perDay: 500, maxInFlight: 2, timeoutMs: 20000, maxRequestChars: 65536, devicePerDay: 1500, deviceMaxInFlight: 3, attemptTimeoutMs: 8000, maxTools: 16, maxToolParametersBytes: 8192, maxMessages: 40, afterPressMs: 30000 });
   assert.equal(A.tools, true);
   assert.ok(contract.capabilities.needsApproval.includes("ai"));
   assert.ok(contract.capabilities.declarative.includes("ai"));
@@ -50,7 +50,7 @@ test("kitPrintsTheConsentLine: the ai line is red and is the app's, word for wor
   const checked = validateManifest(JSON.stringify(manifest()));
   assert.equal(checked.ok, true, checked.message);
   const line = consentLines(checked.manifest).find((l) => l.text === A.consentLine.es);
-  assert.deepEqual(line, { text: "Podrá enviar texto a un servicio de IA de terceros (Kilo) para que lo resuma o clasifique; lo que envíe sale de tu aparato", danger: true });
+  assert.deepEqual(line, { text: "Podrá enviar texto a la IA de Kino, un servicio de terceros, para que lo resuma o clasifique; lo que envíe sale de tu aparato", danger: true });
   assert.equal(validateManifest(JSON.stringify(manifest({ capabilities: ["ai"], screen: undefined }))).ok, false);
   assert.equal(validateManifest(JSON.stringify(manifest({ apiVersion: 13, capabilities: ["search", "resolve", "ai"], screen: undefined }))).ok, false);
 });

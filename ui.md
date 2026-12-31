@@ -22,7 +22,7 @@ app enforces; [`kino.d.ts`](kino.d.ts) types every node (`KinoScreenNode`). To s
 | [Forms](#forms) | [Form](#form) · [TextField](#text-field) ([secret fields](#secret-field)) · [Several lines](#text-area) · [DropdownButton](#dropdown) · [RadioGroup](#radio-group) · [Checkbox](#checkbox) · [Switch](#switch) · [Slider](#slider) · [NumberStepper](#number-stepper) · [Focus on TV](#tv-focus) · [Validation](#validation) · [Patterns](#pattern) · [Submit rules](#submit) · [settings node](#settings) ([onSaved](#on-saved)) · [bind and config](#bind-and-config) |
 | [Overlays](#overlays) | [Dialog](#dialog) · [Sheet](#sheet) · [Menu](#menu) · [Declared pop-ups and `onClose`](#popup) |
 | [Navigation](#navigation) | [`title`](#go-title) · [`play`](#go-play) · [`search`](#go-search) · [`browse`](#go-browse) · [`section`](#go-section) · [`categories`](#go-categories) · [`close`](#go-close) · [`screen`](#go-screen) · [`titleByIds`](#go-title-by-ids) · [`url`](#go-url) · [`copy`](#go-copy) · [`liveChannel`](#go-live-channel) · [`syncProvider`](#go-sync-provider) · [Routes](#route) |
-| [Data and behavior](#data) | [State](#state) · [Inputs](#inputs) · [Events](#events) · [Answers](#answer) · [Timers](#every) · [Per-size values](#responsive) · [Flutter-style names](#aliases) · [Style](#style) · [Common properties](#common-properties) · [Box and text properties](#box-props) · [Animations](#animate) · [Tokens](#tokens) · [Limits](#limits) |
+| [Data and behavior](#data) | [State](#state) · [Inputs](#inputs) · [Events](#events) · [Answers](#answer) · [Timers](#every) · [Per-size values](#responsive) · [Flutter-style names](#aliases) · [Style](#style) · [Common properties](#common-properties) · [Box and text properties](#box-props) · [Drawing](#drawing) · [Animations](#animate) · [Tokens](#tokens) · [Limits](#limits) |
 | [Player panel](#panel) | [Legacy and screen mode](#panel-screen-mode) · [Contributed tabs](#panel-tab) · [Pinned panel](#pinned-panel) · [Layout fill: a chat tab](#layout-fill-a-chat-tab) |
 | [Player slot](#player-slot) | [The four elements](#player-slot) |
 | [Recipes](#recipes) | [News card grid](#recipe-news-grid) · [Settings form with validation](#recipe-settings-form) · [Confirmation pop-up](#recipe-confirm) · [Tabs with chips](#recipe-tabs-chips) · [Button matrix](#recipe-matrix) · [App bar, tabs and a floating button](#recipe-scaffold) · [Tabs in the app bar](#recipe-app-bar-tabs) · [A search view that Back closes first](#recipe-search-back) · [A reader](#recipe-reader) · [A carousel](#recipe-carousel) · [A card in Kino's Home that opens your screen](#recipe-home-opens-screen) · [Search inside the field](#recipe-search-field) · [Filters in a bottom sheet](#recipe-filter-sheet) |
@@ -367,9 +367,11 @@ export async function screen() {
 ```
 
 - **TV:** the scroll follows the focus: moving onto a node off screen brings it into view, scrolling only as much as it
-  needs (with a small margin); a node already in view never scrolls the rest under a header. Up (Down) moves focus only
-  to a focusable that already shows that way; when none shows yet, the `Scroll` scrolls by 80% of its height instead, press
-  after press, until one shows (then the next press moves there) or its start (end) is reached. So a block with nothing
+  needs (with a small margin); a horizontal `Scroll` remembers its focused child, so Up or Down back into it lands on the one
+  left, not the one above or below; a node already in view never scrolls the rest under a header. Up (Down) moves focus only
+  to a focusable that already shows that way, or to one that fits the `Scroll` together with everything between it and the
+  focused node (a row of posters behind its heading: one press); otherwise the `Scroll` scrolls by 80% of its height instead, press
+  after press, until one does (then the next press moves there) or its start (end) is reached. So a block with nothing
   focusable (a status card, a caption, a table) between two focusables, above the first or below the last is always read
   on the way, never scrolled past unseen; where the next focusable is on screen (a dense list) focus moves at once, with no
   paging. Only at the start (end) does the key leave the `Scroll`: in a `Scaffold` body Up then reaches the `AppBar`'s
@@ -934,6 +936,8 @@ direction. Give every text its English twin (`textEn`): Kino picks by the person
 | `textEn` | string | none | no | the English twin, shown when the app is in English |
 | `style` | `hero` \| `h1` \| `h2` \| `h3` \| `h4` \| `h5` \| `p` \| `caption` \| `label` | `p` | yes | Kino's type scale ([Text scale](#text-scale)); `display`, `title`, `subtitle`, `body` read as `h1`, `h3`, `h4`, `p` |
 | `maxLines` | integer ≥ 1 | none | yes | cut with an ellipsis |
+| `font` | a `screen.fonts` id | none | no | apiVersion 44 (Kino 1.2.0 or later): [your own font](#own-font) |
+| `size` | 10 to 96 (sp) | `style`'s | no | only with `font`; x1.25 on the TV |
 | `bold` | boolean | `false` | yes | headings are bold already; `false` never thins one |
 | `time` | epoch ms | none | no | a whole number 0 to 253,402,300,799,999: Kino writes the time itself in the app's language ([Text with a time](#text-time)) |
 | `timeFormat` | `relative` \| `clock` \| `countdown` | `relative` | no | `relative` («hace 2 min», rewritten every 1 minute while shown, no call to you), `clock` («18:42», the device's 12/24 h) or `countdown` («0:42» left, every second, «0:00» once reached) |
@@ -957,8 +961,9 @@ export async function screen({ state }) {
 - **TV:** never focused by itself (a text inside a pressable card goes with the card).
 - **Phone and TV:** every style grows by 1.25 on the TV, so the order of the scale holds at ten feet; the person's font
   scale is respected on both.
-- **Limits and mistakes:** at most 2,000 characters; an empty text is dropped. No font family, size, italic or free colour:
-  only `style`, `bold` and a colour role. `onPrimary` never reads on a surface: it falls back to the default (logged).
+- **Limits and mistakes:** at most 2,000 characters; an empty text is dropped. A text takes `style`, `bold`,
+  a colour role, and from apiVersion 44 (Kino 1.2.0 or later) a hex `color`, `italic` ([drawing](#drawing)) and a font your plugin ships with its
+  `size` ([your own font](#own-font)); readability, focus and the person's font scale stay Kino's. `onPrimary` never reads on a surface: it falls back to the default (logged).
 
 <a id="text-time"></a>
 #### Text with a time
@@ -1011,7 +1016,8 @@ A Kino from before apiVersion 17 does not know it and draws `p`, so check the AP
 <a id="colors"></a>
 ### Colours
 
-`color` takes a **role**, never a value: `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `onPrimary`,
+`color` takes a **role** (from apiVersion 44, Kino 1.2.0 or later, a `Text`, an `Icon`, a `background` or a border also takes a value, see
+[drawing](#drawing)): `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `onPrimary`,
 `primaryContainer` and `surfaceVariant`,
 painted with Kino's palette (your manifest's `theme` tints `primary` where it passes the contrast rules). A role that would
 not read on its surface is nudged toward the surface's own text colour until it does (4.5:1). On a `Text` it colours the
@@ -1028,7 +1034,7 @@ text; on a container (a `Stack`, a fallback) it is the fill.
 ] }
 ```
 
-- **Mistakes:** a hex value (`"#ff0000"`) is off the role list and is dropped. Use `MaterialBanner` or a toast's `role` for
+- **Mistakes:** below apiVersion 44 (Kino 1.2.0 or later) a hex value (`"#ff0000"`) is off the role list and is dropped. Use `MaterialBanner` or a toast's `role` for
   the success colour (`success` is a role of those, not of `color`). A word Kino recognises gets the closest role named in
   its log line, the same in the app and the kit: `screen: text color "success" is not a color role ("success" is a banner
   and toast role; the closest color role is "primary"), dropped` (also `info` → `secondary`, `danger` → `error`, `grey` →
@@ -1062,7 +1068,7 @@ behind it, so a transparent PNG (a scrim, a wordmark, outlined numbers) shows wh
 <!-- ui:props:image:start -->
 | Property | Type | Default | Per size | Notes |
 | --- | --- | --- | --- | --- |
-| `url` | URL | required without `fallback` | no | a public https host (no declaration needed), http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)), or `data:image/png|jpeg|webp|gif;base64,…` of at most 200,000 characters (a picture you hold yourself, such as a book's cover; an older Kino draws the fallback); with a `fallback`, no `url` draws the fallback (an empty or refused one too, logged) |
+| `url` | URL | required without `fallback` | no | a public https host (no declaration needed), http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)), or `data:image/png|jpeg|webp|gif;base64,…` of at most 200,000 characters (a picture you hold yourself, such as a book's cover; an older Kino draws the fallback); with a `fallback`, no `url` draws the fallback (an empty or refused one too, logged). Since Kino 1.0.0 (with `imageSource`) it also accepts a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13): the same rules as a classic row, the node's `headers` do not apply to it, and an older Kino drops the whole node (not just the picture) unless it has a `fallback`, so give it a `fallback`, or check `kino.appVersion` (1.0.0 or later) before sending references. |
 | `alt` | string | none | no | what a screen reader says (`altEn` the English one) |
 | `aspect` | `16:9` \| `2:3` \| `1:1` \| `banner` \| `w:h` | the picture's own | yes | the box's shape; `w:h` is any width over height from 0.2 to 5, like `1.4:1` or `900:1300` |
 | `fit` | `cover` \| `contain` \| `width` | `cover` | yes | how the picture sits in its box: `cover` fills and crops, `contain` shows all of it, `width` takes the width and the picture's own height (the `aspect`, or 2:3, holds its place until it loads) |
@@ -1644,7 +1650,7 @@ event, a `go` or `ui` operations; an item's `open: { screen }` starts your scree
 <!-- ui:props:titleCard:start -->
 | Property | Type | Default | Per size | Notes |
 | --- | --- | --- | --- | --- |
-| `item` | `KinoItem` | required | no | the shape a `home` row returns (`id`, `ref`, `title`, `kind`, `poster`...); a series needs your `episodes` capability; `poster` and `backdrop` https, or http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)) |
+| `item` | `KinoItem` | required | no | the shape a `home` row returns (`id`, `ref`, `title`, `kind`, `poster`...); a series needs your `episodes` capability; `poster` and `backdrop` https, or http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)); since Kino 1.0.0 each also accepts a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13) (`imageSource`) |
 | `size` | `small` \| `medium` \| `large` | `medium` | yes | one of Kino's three sizes |
 | `headers` | `{ Referer?, User-Agent? }` | none | no | additive, no new apiVersion (Kino 0.9.83): the request headers every https picture of the node is asked with (each item's poster and backdrop, the hero's image and logo; never an http one), the same rules as an `Image`'s [headers](#image-headers) |
 <!-- ui:props:titleCard:end -->
@@ -1677,7 +1683,7 @@ screen the look of Kino's own Home.
 | Property | Type | Default | Per size | Notes |
 | --- | --- | --- | --- | --- |
 | `title` | string | required | no | the row's heading (`titleEn`) |
-| `items` | `KinoItem[]` | required | no | 1 to 500 (60 when drawn all at once) |
+| `items` | `KinoItem[]` | required | no | 1 to 500 (60 when drawn all at once); each item's `poster` and `backdrop` also accept a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13) (Kino 1.0.0, `imageSource`) |
 | `ref` | string | none | no | with it, the row's «Ver más» opens your `browse` (at most 4,096 characters) |
 | `size` | `small` \| `medium` \| `large` | `medium` | yes | one of Kino's three sizes |
 | `headers` | `{ Referer?, User-Agent? }` | none | no | additive, no new apiVersion (Kino 0.9.83): the request headers every https picture of the node is asked with (each item's poster and backdrop, the hero's image and logo; never an http one), the same rules as an `Image`'s [headers](#image-headers) |
@@ -1714,7 +1720,7 @@ Home cards in a grid of `columns` (default 3): a catalogue page, search results.
 <!-- ui:props:titleGrid:start -->
 | Property | Type | Default | Per size | Notes |
 | --- | --- | --- | --- | --- |
-| `items` | `KinoItem[]` | required | no | 1 to 500 (60 when drawn all at once) |
+| `items` | `KinoItem[]` | required | no | 1 to 500 (60 when drawn all at once); each item's `poster` and `backdrop` also accept a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13) (Kino 1.0.0, `imageSource`) |
 | `columns` | 1 to 8 | `3` | yes |  |
 | `headers` | `{ Referer?, User-Agent? }` | none | no | additive, no new apiVersion (Kino 0.9.83): the request headers every https picture of the node is asked with (each item's poster and backdrop, the hero's image and logo; never an http one), the same rules as an `Image`'s [headers](#image-headers) |
 | `onEndReached` | `{ event, arg? }` | none | no | sent once when the last item comes into view, again only after your answer drew a longer list (or `loadingMore` went from true to false); never more than once a second |
@@ -1752,8 +1758,8 @@ A section's banner: a big picture, a title, a line and at most two buttons. The 
 | --- | --- | --- | --- | --- |
 | `title` | string | required | no | `titleEn` the English one |
 | `text` | string | none | no | `textEn` |
-| `image` | URL | none | no | a public https picture, or http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)) |
-| `logo` | URL | none | no | additive, no new apiVersion: a title's logo (a public picture, as `image`) drawn where the title's text is, when it loads; the text still names it for a screen reader and shows when the logo cannot |
+| `image` | URL | none | no | a public https picture, or http on a public host where `kino.screen.httpImages` ([http pictures](#http-pictures)); since Kino 1.0.0 also a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13) (`imageSource`) |
+| `logo` | URL | none | no | additive, no new apiVersion: a title's logo (a public picture, as `image`) drawn where the title's text is, when it loads; the text still names it for a screen reader and shows when the logo cannot. Since Kino 1.0.0 (with `imageSource`) it also accepts a [plugin image reference](README.md#images-from-the-plugin-imagesource-apiversion-13). |
 | `headers` | `{ Referer?, User-Agent? }` | none | no | additive, no new apiVersion (Kino 0.9.83): the request headers every https picture of the node is asked with (each item's poster and backdrop, the hero's image and logo; never an http one), the same rules as an `Image`'s [headers](#image-headers) |
 | `buttons` | button nodes | none | no | at most 2 |
 | `h` | a size of the scale | Kino's (240 dp, 320 on a TV) | yes | additive, no new apiVersion: the banner's height; a per-size map works (`{ compact: 200, expanded: 240 }`) |
@@ -1846,9 +1852,10 @@ export async function screenEvent({ name }) {
 <a id="busy"></a>
 ### Busy and slow presses (`loading`, `timeoutMs`)
 
-A press whose call takes long shows Kino's own pending cue (Task 18): once the call of the person's press runs past 400 ms,
+A press whose call takes long shows Kino's own pending cue (Task 18): once the call of the person's press runs past 150 ms,
 the button, `FloatingActionButton`, card or `ListTile` pressed is drawn in Kino's busy look (a spinner in its icon's place, no
-press, read as busy) until your answer. `loading: true` on such a node draws the same look from your tree (a sign-in you keep
+press, read as busy) until your answer or, when your answer redraws the screen, until the redrawn screen is shown; a second
+press of the same node meanwhile is ignored. `loading: true` on such a node draws the same look from your tree (a sign-in you keep
 waiting on, say); on the TV the node keeps its focus.
 
 An action object may give its event's call its own budget, `timeoutMs` (1,000 to 30,000 ms; the default stays 20,000):
@@ -2862,6 +2869,8 @@ channel Kino tunes to for a plugin whose player tab joins live channels).
 | [`applyImageTheme`](#go-apply-image-theme) | `{ applyImageTheme: { name, image, colors, fit, dim } }` | Kino's own sheet offering an image as the person's theme; nothing changes without the person's own yes there | only the person's own press or submit on your screen, from apiVersion 33 |
 | [`episode`](#go-episode) | `{ episode: { origin, ref, season, episode, title, id, adult } }` | one chapter (`season`, `episode`) of another plugin's series, named by its `origin` (`owner/repo`) and its own series `ref` | only the person's own press or submit |
 | [`addShortcut`](#go-add-shortcut) | `{ addShortcut: true }` | Android's launcher pins a shortcut to this plugin on the phone's home screen (its name and icon; a tap opens Kino on its screen); the launcher's own dialog is the person's yes | only the person's own press or submit |
+| [`adultUnlock`](#go-adult-unlock) | `{ adultUnlock: true }` | Kino's own 18+ code prompt (Home's padlock's); the plugin reads the result as `adultsUnlocked` in its context | only the person's own press or submit |
+| [`updateResolver`](#go-update-resolver) | `{ updateResolver: true }` | Kino's verified install sheet for the app your manifest declares in `externalResolver`; when that exact build is installed it only says so | only the person's own press or submit |
 <!-- ui:go:end -->
 
 > Screenshot slots: `ui-img/navigation-phone.png`, `ui-img/navigation-tv.png` (phone captured, TV pending, see [Screenshots](#screenshots)).
@@ -3135,8 +3144,12 @@ From `apiVersion` 19: a button on your own screen that opens Kino's own install 
 sheet as **Agregar un plugin**: what the plugin connects to, then Instalar or Cancelar), so the person installs another plugin
 (a dependency of yours, a sibling of your catalog) in one tap and one confirmation. The sheet opens over your screen: the person
 is not taken to Plugins, and your screen is where they are when they close it. Nothing installs without the person's own
-Instalar on that sheet. If that plugin is already installed Kino opens nothing and shows its own toast ("Ese plugin ya está
-instalado" / "That plugin is already installed"). You can offer several, one button per dependency.
+Instalar on that sheet. You can offer several, one button per dependency.
+
+For a plugin that is **already installed** (from Kino 1.1.3, the one that has `kino.pluginVersion`) the same press checks it for an
+update, exactly like **Buscar actualización** on its card: what asks for nothing new is applied, what asks for more opens the consent
+sheet, otherwise Kino says it is up to date. So a button can update your own plugin (`repo: kino.pluginRepo`), and your open screen
+is asked again once the new version is in. An older Kino only says the plugin is already installed.
 
 ```js
 export async function screen() {
@@ -3356,6 +3369,47 @@ is). The same entry exists in Kino itself, «Agregar a la pantalla de inicio» i
 - Only from the person's own press or submit on your own screen (a tap, a submit, the answer to one, a pop-up's button): dropped,
   logged, from `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel, a `playerEvent` and a bell notice.
 
+<a id="go-adult-unlock"></a>
+### `go.adultUnlock`
+
+Asks for Kino's **own 18+ code**: Kino shows the same code prompt Home's padlock opens, for the person's profile, so a +18
+section of your plugin is governed by Kino's lock and code, never by a setting or a code of yours. Additive, from Kino 1.0.0:
+no `apiVersion` is needed to send it, and a Kino that does not know it drops the `go` (the screen stays as it is). Read whether
+the lock is open in your `screen` and `screenEvent` context, `adultsUnlocked` (a boolean; absent on an older Kino, so read it as
+`adultsUnlocked === true`), and feature-detect both with `caps.includes("adultUnlock")` (a webOS screen does not offer it).
+
+```json
+{ "type": "ElevatedButton", "labelText": "Desbloquear +18", "labelTextEn": "Unlock 18+",
+  "onPressed": { "go": { "adultUnlock": true } } }
+```
+
+- The value is exactly `true`; it carries nothing and you never see the code. When the person types the right one the profile is
+  unlocked exactly as Home's padlock does it, and Kino asks `screen` again with `adultsUnlocked: true`. A wrong code or Cancelar
+  leaves it locked and tells you nothing; when it is already unlocked nothing is shown. The prompt shows even on a device where 18+
+  was never unlocked (there the default code is the one Home's padlock announces), and the answer must come within 5 s of the tap
+  (a stream's `done` counts from the press). Every screen plugin gets the `adultsUnlocked` bit, 18+ content or not; never the code.
+- Only from the person's own press or submit on your own screen (a tap, a submit, the answer to one, a pop-up's button): dropped,
+  logged, from `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel, a `playerEvent` and a bell notice.
+
+<a id="go-update-resolver"></a>
+### `go.updateResolver`
+
+Offers the current build of the external app your manifest declares in `externalResolver`: Kino opens the same verified install
+sheet it shows when the app is missing (it downloads it, checks the `sha256`, and Android asks before installing), also when
+another build of it is already installed. When the installed app is already that exact file, Kino only says so. Additive, from
+Kino 1.1.3: no `apiVersion` is needed to send it, and a Kino that does not know it drops the `go`. Feature-detect with
+`caps.includes("updateResolver")`.
+
+```json
+{ "type": "ElevatedButton", "labelText": "Actualizar el resolver", "labelTextEn": "Update the resolver",
+  "onPressed": { "go": { "updateResolver": true } } }
+```
+
+- The value is exactly `true`; it carries nothing. The package, url and `sha256` are read from your **installed** manifest, never
+  from an answer, so a new resolver build needs a plugin release with its new `sha256`.
+- Only from the person's own press or submit on your own screen (a tap, a submit, the answer to one, a pop-up's button): dropped,
+  logged, from `open`, a timer, a change, a load-more, a pop-up's `onClose`, a panel, a `playerEvent` and a bell notice.
+
 <a id="route"></a>
 ### Routes (`route` push and pop)
 
@@ -3450,7 +3504,7 @@ its `go` (except `go.screen`), a load-more's never changes the route.
 | `ui` | local operations (at most 8); an `open` waits for the tree the answer asks for | dropped | kept, without `open` and `focus` | kept |
 | `share` | `{ key }`, apiVersion 17: that node as an image in the system share sheet ([Sharing an image](#share)); only the answer to the person's tap or submit | dropped | dropped | dropped |
 | `enableJob` | a job id, apiVersion 17: turns on Kino's own row of that job, only after the person's tap; no answer turns it off | dropped | dropped | dropped |
-| `stream` | { key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, `caps.includes("stream")`): Kino reads the request's SSE into the Text with that key, live, and ends with the event `done`; only after the person's tap or submit, one at a time. Instead of `request`/`format`/`pick` it may carry `door: { alias, call, arg? }` (`caps.includes("doorStream")`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as `done` with `error: "door"` and `status` the code | dropped | kept | not used |
+| `stream` | { key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, `caps.includes("stream")`; from Kino 1.2.0 a number in `pick` crosses a list, `choices.0.delta.content`): Kino reads the request's SSE into the Text with that key, live, and ends with the event `done`; only after the person's tap or submit, one at a time. Instead of `request`/`format`/`pick` it may carry `door: { alias, call, arg? }` (`caps.includes("doorStream")`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as `done` with `error: "door"` and `status` the code | dropped | kept | not used |
 <!-- ui:answer:end -->
 
 <a id="share"></a>
@@ -3614,21 +3668,24 @@ Style comes from fixed scales, never from free values; a value off its scale is 
 | `flex` | `weight` | 1 to 12: its share of a `Row` or `Column` | yes |
 | `crossAxisAlignment` | `align` | `start`, `center`, `end`, `stretch`: across the main axis (on a `Text`, the paragraph) | yes |
 | `mainAxisAlignment` | `justify` | `start`, `center`, `end`, `spaceBetween`, `spaceAround`: along the main axis | yes |
-| `color` |  | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `success`, `onPrimary`, `primaryContainer`, `surfaceVariant` | yes |
+| `color` |  | `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `success`, `onPrimary`, `primaryContainer`, `surfaceVariant`; a `Text` or an `Icon` also a hex ([drawing](#drawing)) | yes |
 | `span` |  | 1 to 12 or `"auto"` (default), only in a `Row` with `wrap: true` | yes |
 | `offset` |  | 0 to 11, only in a `Row` with `wrap: true` | yes |
 | `maxWidthFraction` |  | 0.25 to 1 in steps of 0.05: at most that share of the parent's width (exactly, with `fill`) | yes |
 | `alignSelf` |  | `start`, `center`, `end`, `stretch`: this child across its `Row` or `Column`, over the parent's `crossAxisAlignment` ([box and text properties](#box-props)) | yes |
 | `textAlign` |  | `start`, `center`, `end`, `justify`: the paragraph of a node that draws text (`Text`, `Button`, `Chips`, `TextField`, `TextField`, `ListTile`) | yes |
-| `border` |  | `{ width?, color? }` on a box: width 0 to 8 dp (default 1), a colour role (default Kino's outline) | yes |
+| `border` |  | `{ width?, color? }` on a box: width 0 to 8 dp (default 1), a colour role or a hex (default Kino's outline) | yes |
 | `elevation` |  | 0 to 24 on a `Card` or a `Stack`: Kino's shadow (a card's tonal lift too) | yes |
-| `background` |  | a colour role: a box's fill (its content reads in the role's on-colour) | yes |
+| `background` |  | a colour role, a hex or a gradient: a box's fill (its content reads on it) ([drawing](#drawing)) | yes |
 | `minWidth` |  | 16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640 | yes |
 | `maxWidth` |  | 16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640 | yes |
 | `maxHeight` |  | 16, 24, 32, 40, 48, 64, 80, 96, 120, 160, 200, 240, 320, 400, 480, 560, 640 | yes |
 | `positioned` |  | `{ top?, left?, right?, bottom?, width?, height? }` on a `Stack` child: dp or `"25%"` of the stack ([positioned stack](#positioned)) | yes |
 | `opacity` |  | 0 to 1; below 0.38 the node takes no press and no focus ([animations](#animate)) | yes |
 | `animate` |  | `{ duration?, curve? }` on a box or a positioned child: changes glide ([animations](#animate)) | yes |
+| `polygon` |  | 3 to 16 points `[x, y]`, fractions of a box or an `Image`: its shape ([drawing](#drawing)) | yes |
+| `rotate` |  | -180 to 180 degrees around the centre, drawing only ([drawing](#drawing)) | yes |
+| `italic` |  | `true`: a `Text` in italic ([drawing](#drawing)) | yes |
 <!-- ui:style:end -->
 
 <a id="common-properties"></a>
@@ -3758,6 +3815,96 @@ Style properties (Task 17), every one per size, each a token or a colour role, n
   { "type": "Stack", "background": "primaryContainer", "padding": 12, "children": [{ "type": "Text", "text": "Destacado", "textEn": "Highlighted" }] }
 ] }
 ```
+
+<a id="drawing"></a>
+### Drawing (apiVersion 44)
+
+Free colours, gradients, slanted shapes, tilted labels and italic text, as node properties. They need apiVersion 44 and Kino 1.2.0 or later (not released yet; declared, or
+`enhancements["44"]`) and `caps.includes("drawing")`: check it before relying on them. Below that a hex or a gradient is no
+colour role (dropped) and `polygon`, `rotate` and `italic` are dropped, each logged. All of them take per-size values. A
+malformed value drops only that property, a number out of range is clamped, a property on a node that does not take it is
+ignored; all logged.
+
+A hex colour is `"#RRGGBB"` or `"#RRGGBBAA"`, on a box's `background` and `border.color` and on a `Text`'s or an `Icon`'s
+`color` (on any other node `color` takes roles only):
+
+```json
+{ "type": "Column", "background": "#1d1b2e", "padding": 16, "border": { "width": 2, "color": "#ffd166" }, "children": [
+  { "type": "Text", "text": "El videoclub", "color": "#ffd166" },
+  { "type": "Icon", "name": "movie", "color": "#ef476f" }
+] }
+```
+
+A gradient is a `background` only: 2 to 8 `colors`, `angle` in degrees (default 180, top to bottom), `stops` one per colour, from 0 to 1
+and never falling (two equal stops make a hard edge), or a `radius` (0 to 2 of the box's longer side) to make it radial around `center`:
+
+```json
+{ "type": "Column", "padding": 16, "background": { "type": "gradient", "colors": ["#2d0a4e", "#0b0b12"], "angle": 160 }, "children": [
+  { "type": "Text", "text": "Noche de estreno" }
+] }
+```
+
+`polygon` gives a box or an `Image` its shape, 3 to 16 points as fractions of the box; clip, fill, border and focus ring follow
+it, and the content is cut, never distorted. A slanted sign:
+
+```json
+{ "type": "Stack", "background": "#ef476f", "polygon": [[0, 0.15], [1, 0], [1, 0.85], [0, 1]], "children": [
+  { "type": "Text", "text": "Hoy", "textAlign": "center" }
+] }
+```
+
+`rotate` tilts any node around its centre, -180 to 180 degrees; the layout keeps the straight box:
+
+```json
+{ "type": "Text", "text": "Nuevo", "rotate": -8 }
+```
+
+`italic` slants a `Text`:
+
+```json
+{ "type": "Text", "text": "Segunda parte", "italic": true }
+```
+
+<a id="own-font"></a>
+**Your own font.** A `Text` may be drawn in a font file your plugin ships (declared in the manifest's
+[`screen.fonts`](README.md#the-manifests-screen-block)): `font` is its `id`, `size` its size in sp, 10 to 96 (clamped), grown by 1.25
+on the TV; the person's font scale still applies. With `maxLines: 1`, a text that only that scale makes too wide is drawn smaller
+until it fits, never below its size at a scale of 1; if it does not fit even then, it ends in an ellipsis. With a `size`, each line is
+1.15 times it with the letters centred on it, as CSS does; a font whose letters are taller than that draws past the line, never cut.
+
+```json
+{ "type": "Text", "text": "Estrenos", "font": "kanit", "size": 40, "italic": true, "maxLines": 1 }
+```
+
+`size` works only with `font`; with a `font` and no `size`, the size of `style` stays. The file is drawn at its own weight (`bold`
+does not thicken it). If the file is missing, refused or unreadable, the text is drawn in Kino's letter at the size of `style`, so
+`style` should still make sense. The light experience draws your font too (it drops only an app theme's). Player panels and shared
+images always use Kino's letter. Feature-detect with `caps.includes("fonts")`.
+
+A font may weigh at most 300,000 bytes: trim it to the letters you need, for example with `pyftsubset` from
+[fonttools](https://github.com/fonttools/fonttools):
+
+```sh
+pyftsubset Kanit-BlackItalic.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2013-2014,U+2018-201D,U+2026" --output-file=kanit.ttf
+```
+
+Ship only fonts whose licence allows you to redistribute them.
+
+**Readable text.** On a box filled with a hex or a gradient, a text or icon without a colour of its own is black or white,
+whichever reads better. Your own hex on a known fill (the box's, or Kino's page behind it) is kept when its contrast is at least
+3:1; below that it becomes black or white. Roles keep the 4.5:1 rule. Over a picture or a fill with transparency your hex is
+drawn as written, and a text without a colour of its own keeps the theme's: on a see-through fill, give it one.
+
+What Kino writes itself on that box (the labels and hints of its inputs, tabs, a `ListTile`, the headers of an `ExpansionTile` and of
+`steps`, a progress or loading text, an empty or error state, the title of a `titleRail`) takes the same black or white. What has a
+ground of its own keeps the theme's colours on it: a `Card`, a box with a role, a field, a banner, a striped row of a `DataTable`. Three
+things keep the theme's colours on your paint too: the titles under title cards, the `settings` form, and what the theme draws in its
+own accent (buttons, the picked tab). So a page you paint by hand should come with a manifest
+[`theme`](README.md#your-own-section-categories-and-colors-apiversion-6) that matches it.
+
+**Where it differs.** A player panel draws none of these properties. On the TV a `TextField` ignores `background` and `polygon`. In the
+web client a `border` does not follow a `polygon`, a radial gradient off the centre of a wide box is approximate, a hex is judged only
+against your own paint (not against Kino's page or a role), and a text over a picture inside a painted page takes the theme's colour.
 
 <a id="animate"></a>
 ### Animations (`animate`, `opacity`, `visible`)

@@ -12,9 +12,9 @@ const goOf = (go, apiVersion) => {
   return { go: r.answer?.go, dropped: r.dropped };
 };
 
-test("contract: adultUnlock closes the go shapes, ships in Kino 1.0.0 and carries no apiVersion of its own", () => {
+test("contract: adultUnlock is a go shape, ships in Kino 1.0.0 and carries no apiVersion of its own", () => {
   const shapes = contract.manifest.screen.goShapes;
-  assert.equal(shapes[shapes.length - 1], "adultUnlock");
+  assert.equal(shapes[shapes.length - 2], "adultUnlock");
   const A = contract.manifest.screen.goAdultUnlock;
   assert.equal(A.value, true);
   assert.deepEqual(A.fromTriggers, ["press", "submit"]);

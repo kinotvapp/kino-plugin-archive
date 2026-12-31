@@ -110,6 +110,8 @@ export const PROPS = {
     ["textEn", "string", "none", "the English twin, shown when the app is in English"],
     ["style", codes(TEXT_STYLES, " \\| "), "`p`", "Kino's type scale ([Text scale](#text-scale)); `display`, `title`, `subtitle`, `body` read as `h1`, `h3`, `h4`, `p`"],
     ["maxLines", "integer ≥ 1", "none", "cut with an ellipsis"],
+    ["font", "a `screen.fonts` id", "none", "apiVersion 44: [your own font](#own-font)"],
+    ["size", "10 to 96 (sp)", "`style`'s", "only with `font`; x1.25 on the TV"],
     ["bold", "boolean", "`false`", "headings are bold already; `false` never thins one"],
     [S.textTime.field, "epoch ms", "none", `a whole number 0 to ${n(S.textTime.maxMs)}: Kino writes the time itself in the app's language ([Text with a time](#text-time))`],
     [S.textTime.formatField, codes(S.textTime.formats, " \\| "), code(S.textTime.formats[0]), `\`relative\` («hace 2 min», rewritten every ${S.textTime.refreshMs / 60000} minute while shown, no call to you), \`clock\` («18:42», the device's 12/24 h) or \`countdown\` («0:42» left, every second, «0:00» once reached)`],
@@ -456,19 +458,22 @@ const STYLE_VALUES = {
   weight: `1 to ${L.maxWeight}: its share of a \`Row\` or \`Column\``,
   align: "`start`, `center`, `end`, `stretch`: across the main axis (on a `Text`, the paragraph)",
   justify: "`start`, `center`, `end`, `spaceBetween`, `spaceAround`: along the main axis",
-  color: codes(S.colorRoles),
+  color: `${codes(S.colorRoles)}; a \`Text\` or an \`Icon\` also a hex ([drawing](#drawing))`,
   span: `1 to ${L.gridColumns} or \`"auto"\` (default), only in a \`Row\` with \`wrap: true\``,
   offset: `0 to ${L.gridColumns - 1}, only in a \`Row\` with \`wrap: true\``,
   maxWidthFraction: `${S.maxWidthFraction.min} to ${S.maxWidthFraction.max} in steps of ${S.maxWidthFraction.step}: at most that share of the parent's width (exactly, with \`fill\`)`,
   alignSelf: "`start`, `center`, `end`, `stretch`: this child across its `Row` or `Column`, over the parent's `crossAxisAlignment` ([box and text properties](#box-props))",
   textAlign: `${codes(S.boxProps.textAligns)}: the paragraph of a node that draws text (${codes(S.boxProps.textAlignWidgets.map((w) => namesOf(w)[0]))})`,
-  border: `\`{ width?, color? }\` on a box: width 0 to ${S.boxProps.border.maxWidth} dp (default ${S.boxProps.border.defaultWidth}), a colour role (default Kino's outline)`,
+  border: `\`{ width?, color? }\` on a box: width 0 to ${S.boxProps.border.maxWidth} dp (default ${S.boxProps.border.defaultWidth}), a colour role or a hex (default Kino's outline)`,
   elevation: `0 to ${S.boxProps.maxElevation} on a \`Card\` or a \`Stack\`: Kino's shadow (a card's tonal lift too)`,
-  background: "a colour role: a box's fill (its content reads in the role's on-colour)",
+  background: "a colour role, a hex or a gradient: a box's fill (its content reads on it) ([drawing](#drawing))",
   minWidth: S.sizeScale.join(", "), maxWidth: S.sizeScale.join(", "), maxHeight: S.sizeScale.join(", "),
   positioned: "`{ top?, left?, right?, bottom?, width?, height? }` on a `Stack` child: dp or `\"25%\"` of the stack ([positioned stack](#positioned))",
   opacity: "0 to 1; below 0.38 the node takes no press and no focus ([animations](#animate))",
   animate: "`{ duration?, curve? }` on a box or a positioned child: changes glide ([animations](#animate))",
+  polygon: `${S.drawing.polygonPoints.min} to ${S.drawing.polygonPoints.max} points \`[x, y]\`, fractions of a box or an \`Image\`: its shape ([drawing](#drawing))`,
+  rotate: `-${S.drawing.maxRotate} to ${S.drawing.maxRotate} degrees around the centre, drawing only ([drawing](#drawing))`,
+  italic: "`true`: a `Text` in italic ([drawing](#drawing))",
 };
 
 const UI_OP_TEXT = {
@@ -499,7 +504,7 @@ const ANSWER_TEXT = {
   config: `your settings to write, at most ${L.maxConfigKeys} keys ([bind and config](#bind-and-config))`,
   ui: `local operations (at most ${L.maxUiOps}); an \`open\` waits for the tree the answer asks for`,
   enableJob: `a job id, apiVersion ${contract.kinoJobs.manifest.enableJobApiVersion}: turns on Kino's own row of that job, only after the person's tap; no answer turns it off`,
-  stream: `{ key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, \`caps.includes("stream")\`): Kino reads the request's SSE into the Text with that key, live, and ends with the event \`done\`; only after the person's tap or submit, one at a time. Instead of \`request\`/\`format\`/\`pick\` it may carry \`door: { alias, call, arg? }\` (\`caps.includes("doorStream")\`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as \`done\` with \`error: "door"\` and \`status\` the code`,
+  stream: `{ key, request: { url, method?, headers?, body? }, format: "sse", pick: "a.b", done, timeoutMs? } (additive, \`caps.includes("stream")\`; from Kino 1.2.0 a number in \`pick\` crosses a list, \`choices.0.delta.content\`): Kino reads the request's SSE into the Text with that key, live, and ends with the event \`done\`; only after the person's tap or submit, one at a time. Instead of \`request\`/\`format\`/\`pick\` it may carry \`door: { alias, call, arg? }\` (\`caps.includes("doorStream")\`): another plugin's stream call (see [Stream calls](README.md#plugins-that-use-each-other-provides-consumes-apiversion-20)): Kino asks the provider for the request, runs it under the provider's hosts and never shows it to you; a refusal ends as \`done\` with \`error: "door"\` and \`status\` the code`,
   share: `\`{ key }\`, apiVersion ${S.shareAnswer.fromApiVersion}: that node as an image in the system share sheet ([Sharing an image](#share)); only the answer to the person's tap or submit`,
 };
 
@@ -527,6 +532,7 @@ const GO_FIELDS = {
   episode: `\`{ episode: { ${S.goEpisode.fields.join(", ")} } }\``,
   addShortcut: "`{ addShortcut: true }`",
   adultUnlock: "`{ adultUnlock: true }`",
+  updateResolver: "`{ updateResolver: true }`",
   setExperience: `\`{ setExperience: ${S.goSetExperience.words.map((w) => `"${w}"`).join(" | ")} }\``,
 };
 const GO_OPENS = {
@@ -547,6 +553,7 @@ const GO_OPENS = {
   syncProvider: "Kino's sync-provider settings (Ajustes ▸ Conectar ▸ Proveedor), where the person picks this plugin (only for a plugin with `syncProvider`)",
   addShortcut: "Android's launcher pins a shortcut to this plugin on the phone's home screen (its name and icon; a tap opens Kino on its screen); the launcher's own dialog is the person's yes",
   adultUnlock: "Kino's own 18+ code prompt (Home's padlock's); the plugin reads the result as `adultsUnlocked` in its context",
+  updateResolver: "Kino's verified install sheet for the app your manifest declares in `externalResolver`; when that exact build is installed it only says so",
   relinkTelegram: "Kino's own «Reautenticar Telegram» screen, to re-validate this device with Telegram (only for a plugin with `identity`)",
   useTheme: "turns on one of this plugin's own `appThemes` as Apariencia does, or back to Kino's theme with `theme: null`; Kino shows its own toast",
   setExperience: "asks for the light or the full experience of the whole app; Kino asks the person first and changes nothing without their yes",
@@ -562,7 +569,7 @@ const goFrom = (g) => g === "relinkTelegram" ? `only the person's own ${S.goUrl.
   : g === "installPlugin" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goInstallPlugin.apiVersion}`
   : g === "setExperience" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goSetExperience.apiVersion}`
   : g === "useTheme" ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")} on your screen, from apiVersion ${S.goUseTheme.apiVersion}`
-  : g === "titleByIds" || g === "url" || g === "copy" || g === "liveChannel" || g === "syncProvider" || g === "episode" || g === "addShortcut" || g === "adultUnlock"
+  : g === "titleByIds" || g === "url" || g === "copy" || g === "liveChannel" || g === "syncProvider" || g === "episode" || g === "addShortcut" || g === "adultUnlock" || g === "updateResolver"
   ? `only the person's own ${S.goUrl.fromTriggers.join(" or ")}`
   : g === "screen" ? "a tap or an answer, `open`'s included" : "a tap or an event's answer (never `open`'s, a timer's or an `onClose`'s)";
 

@@ -14,7 +14,7 @@ const goOf = (go) => {
 
 test("contract: syncProvider is the fourteenth shape and carries the rules", () => {
   const shapes = contract.manifest.screen.goShapes;
-  assert.equal(shapes.length, 24); // searchScreen (additive, no apiVersion) was inserted after search; useTheme, setExperience (apiVersion 18), installPlugin (apiVersion 19) and plugin (apiVersion 20) came after it, relinkTelegram (apiVersion 29), then applyImageTheme, episode, addShortcut and adultUnlock (additive) follow
+  assert.equal(shapes.length, 25); // searchScreen (additive, no apiVersion) was inserted after search; useTheme, setExperience (apiVersion 18), installPlugin (apiVersion 19) and plugin (apiVersion 20) came after it, relinkTelegram (apiVersion 29), then applyImageTheme, episode, addShortcut, adultUnlock and updateResolver (additive) follow
   assert.equal(shapes[13], "syncProvider");
   const P = contract.manifest.screen.goSyncProvider;
   assert.equal(P.needsCapability, "syncProvider");

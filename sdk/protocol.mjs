@@ -2,7 +2,7 @@
 // `consumes`, and a caller that answers a consumer's kino.plugins.call from a provider plugin loaded from a folder, with the
 // rules of the app's ProtocolSchema / ProtocolManifest / PluginProtocolBroker. Kino is authoritative; this is the kit's copy
 // of its rules so a consumer can be tried offline (node sdk/run.mjs --provider <folder> <consumer> screenEvent ...).
-import { contract } from "./contract.mjs";
+import { contract, hostMatches } from "./contract.mjs";
 
 const P = contract.protocol;
 const NAME = new RegExp(P.provides.namePattern);
@@ -124,6 +124,30 @@ export function streamRequestOf(req, pick) {
   const path = typeof pick === "string" ? pick.split(".") : Array.isArray(pick) ? pick.map((x) => (typeof x === "string" ? x : "")) : null;
   if (!path || !path.length || path.some((x) => !x)) return "pick is not a non-empty list of names";
   return { url: req.url, method, headers, body, pick: path };
+}
+
+/** An `aiAnswer` answer as Kino reads it: `{ value, does }`, or an Error for what Kino counts as a failure. */
+export function aiAnswerOf(answer, manifest) {
+  const v = answer === undefined ? null : JSON.parse(JSON.stringify(answer));
+  const A = contract.aiProvider;
+  if (v === null) return { value: null, drops: [], does: "Kino would ask another AI (not something this plugin does; no rest)" };
+  if (typeof v !== "object" || Array.isArray(v)) throw new Error("aiAnswer must answer an object or null");
+  if (typeof v.retryAfterMs === "number" && v.retryAfterMs > 0) {
+    const ms = Math.min(v.retryAfterMs, A.limits.maxRestMs);
+    return { value: { retryAfterMs: ms }, drops: [], does: `Kino would wait ${Math.ceil(ms / 1000)} s before asking this plugin again (another AI answers meanwhile)` };
+  }
+  if (v.request !== undefined && v.request !== null) {
+    if (v.format !== "sse") throw new Error('aiAnswer: a "request" needs format "sse"');
+    const spec = streamRequestOf(v.request, v.pick);
+    if (typeof spec === "string") throw new Error(`aiAnswer: ${spec}`);
+    const host = new URL(spec.url).hostname;
+    if (!hostMatches(host, manifest.hosts)) throw new Error(`aiAnswer: request.url's host ${host} is not one of the manifest's "hosts"`);
+    return { value: v, drops: [], does: `Kino would run this request (${spec.method} ${host}) and read ${spec.pick.join(".")} from its SSE, showing the text as it arrives` };
+  }
+  const text = typeof v.text === "string" ? v.text.trim().slice(0, A.limits.maxTextChars) : "";
+  const toolCalls = Array.isArray(v.toolCalls) ? v.toolCalls : [];
+  if (!text && !toolCalls.length) throw new Error('aiAnswer: no "request", "text", "toolCalls" nor "retryAfterMs": Kino counts it as a failure');
+  return { value: { ...v, text }, drops: [], does: `Kino would show this text${toolCalls.length ? ` and pass on ${toolCalls.length} tool call(s)` : ""}` };
 }
 
 /** `provides` as the app reads it: doors with their calls, streams and types. Throws Error with the app's message. */

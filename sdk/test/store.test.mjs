@@ -110,3 +110,25 @@ test("run.mjs storeList keeps at most a live page's cap and only public https ic
     assert.match(r.stderr, /dropped/);
   } finally { rmSync(live, { recursive: true, force: true }); }
 });
+
+test("run.mjs storeSync keeps a layout cut to its caps and ignores an invalid one", () => {
+  const C = contract.kinoStore.layoutCaps;
+  const good = `export async function storeSync(){
+    const tabs = [];
+    for (let i = 0; i < ${C.tabs + 1}; i++) tabs.push({ id: "t" + i, title: { es: "x".repeat(${C.titleChars + 1}) }, sections: [{ id: "s", title: "S", items: ["o/a", "o/a", "stremio:https://x.example/m.json", 5, " "] }] });
+    tabs.push({ id: "Bad Id", title: "B", sections: [] });
+    return { full: true, entries: [], layout: { tabs } };
+  }`;
+  const dir = folder(good);
+  const bad = folder(`export async function storeSync(){ return { full: true, entries: [], layout: [] }; }`);
+  try {
+    const out = JSON.parse(run(dir, "storeSync").stdout);
+    assert.equal(out.layout.tabs.length, C.tabs);
+    assert.equal(out.layout.tabs[0].title.es.length, C.titleChars);
+    assert.deepEqual(out.layout.tabs[0].sections[0].items, ["o/a", "stremio:https://x.example/m.json"]);
+    const r = run(bad, "storeSync");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).layout, undefined);
+    assert.match(r.stderr, /layout/);
+  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(bad, { recursive: true, force: true }); }
+});

@@ -52,7 +52,7 @@
       "name": "only screen and library may be added",
       "manifest": { "enhancements": { "14": { "capabilities": ["screen", "download"], "screen": { "label": "Inicio" } } } },
       "ok": true, "capabilities": ["resolve", "search"], "screen": null, "settings": [], "applied": [],
-      "dropped": ["enhancements.14: the \"download\" capability can't be added by an enhancement (only screen, library, playerPanelTab, playerControl, room, schedule, shared, ai, files, progress, playerSlot, queue, homeWidget and trailer)"]
+      "dropped": ["enhancements.14: the \"download\" capability can't be added by an enhancement (only screen, library, playerPanelTab, playerControl, room, schedule, shared, ai, files, progress, playerSlot, queue, homeWidget, trailer and aiProvider)"]
     },
     {
       "name": "capabilities must be a list of names",
@@ -266,6 +266,17 @@
       "name": "trailer declared at apiVersion 39 is refused: it needs 40",
       "manifest": { "apiVersion": 39, "capabilities": ["search", "resolve", "trailer"] },
       "ok": false, "field": "capabilities", "message": "The \"trailer\" capability needs apiVersion 40"
+    },
+    {
+      "name": "aiProvider added by enhancements[44] to a plugin that keeps apiVersion 37",
+      "exports": ["search", "resolve", "aiAnswer"],
+      "manifest": { "apiVersion": 37, "enhancements": { "44": { "capabilities": ["aiProvider"] } } },
+      "ok": true, "capabilities": ["aiProvider", "resolve", "search"], "screen": null, "settings": [], "applied": [44], "dropped": []
+    },
+    {
+      "name": "aiProvider declared at apiVersion 43 is refused: it needs 44",
+      "manifest": { "apiVersion": 43, "capabilities": ["search", "resolve", "aiProvider"] },
+      "ok": false, "field": "capabilities", "message": "The \"aiProvider\" capability needs apiVersion 44"
     }
   ]
 }

@@ -11,7 +11,7 @@ import { validate } from "../validate.mjs";
 const base = (o = {}) => JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", apiVersion: 42, entry: "plugin.js", hosts: ["example.com"], capabilities: ["search", "resolve"], ...o });
 
 test("contract: devices is apiVersion 42 with the screen node's names, and enhancements may carry it", () => {
-  assert.equal(contract.maxApiVersion, 42);
+  assert.equal(contract.maxApiVersion, 44);
   assert.equal(contract.manifest.devices.apiVersion, 42);
   assert.deepEqual(contract.manifest.devices.values, ["phone", "tv", "desktop"]);
   assert.deepEqual(DEVICES, contract.manifest.devices.values);

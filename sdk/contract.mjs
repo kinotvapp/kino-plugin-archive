@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAppThemes } from "./appthemes.mjs";
+import { fileDecls, parseAppThemes } from "./appthemes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -560,6 +560,7 @@ const SCREEN_MESSAGES = {
   badOpensFrom: 'The "screen.opensFrom" field must be a list of "menu" and "settings"',
   emptyOpensFrom: 'The "screen.opensFrom" field needs "menu", "settings" or both',
   badSettingsButton: 'The "screen.settingsButton" field must be an object whose "label" and "labelEn" are 1 to 40 characters',
+  badOrientation: 'The "screen.orientation" field must be "any", "landscape" or "portrait"',
   badReplaces: 'The "screen.replaces" field must be a list of "categories"',
   replacesNeedsCatalog: 'The "screen.replaces" value "categories" needs a catalog: the "browse" capability',
   needsCapability: 'The "screen" field needs the "screen" capability',
@@ -1140,10 +1141,29 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
         }
       }
       if (replaces.includes("categories") && !caps.includes("browse")) return bad("screen", SCREEN_MESSAGES.replacesNeedsCatalog);
+      // A page's lock is its own block's (`web.orientation`): with `web` this one is not even read.
+      let orientation = "any";
+      const isPage = o.apiVersion >= m.screen.web.apiVersion && sc.web !== undefined;
+      if (!isPage && sc.orientation !== undefined && sc.orientation !== null) {
+        if (typeof sc.orientation !== "string" || !m.screen.orientations.includes(sc.orientation)) return bad("screen", SCREEN_MESSAGES.badOrientation);
+        orientation = sc.orientation;
+      }
+      // apiVersion 44: the plugin's own font files; below it the key is not read.
+      const F = m.screen.fonts;
+      let fonts = [];
+      if (o.apiVersion >= F.apiVersion && sc.fonts !== undefined && sc.fonts !== null) {
+        const r = fileDecls(sc.fonts, "screen: ", "fonts", "font", F.max, isSafeRelativePath);
+        if (!r.ok) return bad("screen", r.message);
+        const i = r.value.findIndex((f) => !F.extensions.some((e) => f.path.toLowerCase().endsWith(`.${e}`)));
+        if (i >= 0) return bad("screen", `screen: "fonts[${i}]" must be a .ttf or .otf file`);
+        fonts = r.value;
+      }
       screen = {
         label, ...(labelEn ? { labelEn } : {}), ...(icon !== null && inMenu ? { icon } : {}), ...(iconFile !== null && inMenu ? { iconFile } : {}), menuOpens, adult: sc.adult === true, settingsIn,
         ...(sc.every !== undefined && sc.every !== null ? { every: sc.every } : {}), opensFrom, ...(settingsButton !== null ? { settingsButton } : {}),
         ...(replaces.length > 0 ? { replaces } : {}),
+        ...(orientation !== "any" ? { orientation } : {}),
+        ...(fonts.length > 0 ? { fonts } : {}),
         // apiVersion 41: the local page; validate.mjs checks its files on disk (the app's WebScreenParser reads the whole block).
         ...(o.apiVersion >= m.screen.web.apiVersion && sc.web && typeof sc.web === "object" ? { web: sc.web } : {}),
       };
@@ -1340,7 +1360,9 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
   // "resolveAhead" (additive: valid at every apiVersion), read last as the app reads it: a hint, so what it drops never refuses
   // the plugin (validate.mjs warns). Judged beside catalogOnly and browser as the app honours them.
   const resolveAhead = resolveAheadOf(o.resolveAhead, catalogOnly, browser).value;
-  const out = { ...o, hosts: [...new Set(hosts)], capabilities: caps, permissions: o.permissions || [], settings: settingsOut, insecureHosts, liveStreamHostsAny, streamHostsAny, fetchHostsAny, discoverable, categories, debug, telemetry, browser, browserPages, visualBrowser, section, panel, screen, slot, theme, appThemes, secrets, secretKeyEncodings, catalogOnly, openFromRoutes, setup, resolveAhead };
+  // "trailerByIds" (Kino 1.2.0, additive): a hint too, so what the app leaves out of it never refuses the plugin (validate.mjs warns).
+  const trailerByIds = m.trailerByIds.values.filter((v) => Array.isArray(o.trailerByIds) && o.trailerByIds.includes(v));
+  const out = { ...o, hosts: [...new Set(hosts)], capabilities: caps, permissions: o.permissions || [], settings: settingsOut, insecureHosts, liveStreamHostsAny, streamHostsAny, fetchHostsAny, discoverable, categories, debug, telemetry, browser, browserPages, visualBrowser, section, panel, screen, slot, theme, appThemes, secrets, secretKeyEncodings, catalogOnly, openFromRoutes, setup, resolveAhead, trailerByIds };
   // The parsed `recommends` (deduplicated, as written); none when it declares none.
   if (recommends.length) out.recommends = recommends; else delete out.recommends;
   // The parsed `bundles` (apiVersion 31), as written; none when it declares none.
@@ -1420,6 +1442,41 @@ function storeEntry(e, drop) {
   return out;
 }
 
+/** The `layout` of a storeSync answer cut to contract.kinoStore.layoutCaps, as Kino keeps it; null when no tab is left. */
+function storeLayout(raw, drop) {
+  const S = contract.kinoStore, C = S.layoutCaps, idRe = re(S.layoutIdPattern);
+  const title = (t) => {
+    const cut = (s) => (typeof s === "string" && s.trim() ? [...s.trim()].slice(0, C.titleChars).join("") : undefined);
+    if (t && typeof t === "object" && !Array.isArray(t)) { const o = {}; if (cut(t.es)) o.es = cut(t.es); if (cut(t.en)) o.en = cut(t.en); return o.es || o.en ? o : null; }
+    return cut(t) ?? null;
+  };
+  const list = (arr, max, what, make) => {
+    const seen = new Set(), out = [];
+    for (const o of Array.isArray(arr) ? arr : []) {
+      if (out.length >= max) { drop(`beyond ${max} ${what} dropped`); break; }
+      if (!o || typeof o !== "object" || typeof o.id !== "string" || !idRe.test(o.id) || seen.has(o.id)) continue;
+      seen.add(o.id);
+      const built = make(o);
+      if (built) out.push(built);
+    }
+    return out;
+  };
+  const tabs = list(raw && raw.tabs, C.tabs, "layout tabs", (t) => {
+    const tt = title(t.title);
+    if (!tt) return null;
+    const sections = list(t.sections, C.sections, "layout sections", (s) => {
+      const st = title(s.title);
+      if (!st) return null;
+      // Items are entry keys: an address, or "stremio:" + the manifest URL.
+      const items = [...new Set((Array.isArray(s.items) ? s.items : []).filter((i) => typeof i === "string").map((i) => i.trim()).filter((i) => i && i.length <= C.itemChars))];
+      if (items.length > C.items) drop(`beyond ${C.items} layout items dropped`);
+      return { id: s.id, title: st, items: items.slice(0, C.items) };
+    });
+    return { id: t.id, title: tt, sections };
+  });
+  return tabs.length ? { tabs } : null;
+}
+
 /** An answer of storeSync / storeList / storeSearch as Kino keeps it (contract.kinoStore); throws when it is not an object with `entries`. */
 function storeAnswer(fn, v, drop) {
   const S = contract.kinoStore;
@@ -1444,6 +1501,11 @@ function storeAnswer(fn, v, drop) {
     if (typeof v.state !== "object" || Array.isArray(v.state)) drop("state is not an object (dropped)");
     else if (Buffer.byteLength(JSON.stringify(v.state), "utf8") > S.limits.maxStateBytes) drop(`state over ${S.limits.maxStateBytes} bytes dropped`);
     else out.state = v.state;
+  }
+  if (v.layout !== undefined) {
+    const layout = storeLayout(v.layout, drop);
+    if (layout) out.layout = layout;
+    else drop("layout is not valid (no usable tab): ignored");
   }
   return out;
 }
@@ -1951,7 +2013,7 @@ export const READ_INVALID = "read didn't return the bytes asked for";
  * string of 1 to maxHandleChars characters with no ISO control character (U+0000..U+001F, U+007F..U+009F); size: a
  * positive whole number; mime: trimmed, matching contract.byteSource.mimePattern.
  */
-export function byteSourceOf(v) {
+export function byteSourceOf(v, drop = () => {}) {
   const b = contract.byteSource;
   if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
   const h = v.handle;
@@ -1960,7 +2022,26 @@ export function byteSourceOf(v) {
   if (typeof size !== "number" || !Number.isInteger(size) || size <= 0) return null;
   const mime = typeof v.mime === "string" ? v.mime.trim() : "";
   if (!mime || !new RegExp(b.mimePattern).test(mime)) return null;
-  return { handle: h, size, mime };
+  const reading = readingOf(v.reading, drop);
+  return { handle: h, size, mime, ...(reading ? { reading } : {}) };
+}
+
+/** The app's PluginOutput.readingOf: the fields of `reading` in range; one that is not is ignored and noted. Null when none counts. */
+function readingOf(raw, drop) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) { drop("reading ignored: not an object"); return null; }
+  const r = contract.byteSource.reading;
+  const out = {};
+  for (const [name, ok] of [
+    ["chunkBytes", (n) => r.chunkBytes.includes(n)],
+    ["ahead", (n) => Number.isInteger(n) && n >= r.minAhead && n <= r.maxAhead],
+    ["keep", (n) => Number.isInteger(n) && n >= r.minKeep && n <= r.maxKeep],
+  ]) {
+    if (!(name in raw)) continue;
+    if (ok(raw[name])) out[name] = raw[name];
+    else drop(`reading.${name} ignored: out of range`);
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -2820,11 +2901,12 @@ export function mediaOf(raw) {
   return empty ? null : out;
 }
 
-function stream(value, { manifest, servers, allowDrm, liveChannel = false, inline = false, alternative = false, drop = () => {} }) {
+function stream(value, { manifest, servers, allowDrm, liveChannel = false, inline = false, drop = () => {} }) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("the plugin returned zero videos");
-  // byteSource (apiVersion 13, PluginOutput.stream's allowBytes): a movie's, an episode's or a track's own stream only, never a
-  // live channel's, an inline one or a lazy copy's. Anything else has `source` ignored and fails below like a missing url.
-  if (!liveChannel && !inline && !alternative && value.source === contract.byteSource.source && allowsByteSource(manifest)) {
+  // byteSource (apiVersion 13, PluginOutput.stream's allowBytes): a movie's, an episode's or a track's stream (a lazy copy's
+  // too), never a live channel's or an inline one. Anything else has `source` ignored and fails below like a missing url.
+  const allowBytes = !liveChannel && !inline && allowsByteSource(manifest);
+  if (allowBytes && value.source === contract.byteSource.source) {
     return byteStream(value, manifest, servers, drop);
   }
   // apiVersion 11, `externalResolve`: the answer is a hand-off to a resolver app, not a playable URL (PluginOutput.externalOf).
@@ -2873,7 +2955,7 @@ function stream(value, { manifest, servers, allowDrm, liveChannel = false, inlin
   const alternatives = drm || (sig && sig.signing) ? [] : alternativesOf(value.alternatives, value.url, (url) => {
     if (anyHost) return anyPublic(url);
     try { check(url, "the video"); return true; } catch { return false; }
-  }, labels, drop);
+  }, labels, drop, allowBytes);
   // A portable copy (PluginOutput.portableOf): a universal HLS of this same video, checked like `url`; never next to drm or signing.
   // Anything else is dropped, never refused.
   let portable = null;
@@ -2917,11 +2999,11 @@ function stream(value, { manifest, servers, allowDrm, liveChannel = false, inlin
 
 /**
  * The app's PluginOutput.byteStreamOf: the byte source (or ByteStreamInvalid), with its subtitles, audio tracks, duration,
- * skip times, label and media read as a url Stream's; nothing that needs a url of its own (drm, signing, alternatives,
+ * skip times, label, media and `alternatives` read as a url Stream's; nothing that needs a url of its own (drm, signing,
  * alternate hosts, an external hand-off, a portable copy).
  */
 function byteStream(value, manifest, servers, drop) {
-  const bytes = byteSourceOf(value);
+  const bytes = byteSourceOf(value, drop);
   if (!bytes) throw new Error(BYTE_STREAM_INVALID);
   const check = urlChecker(manifest, servers);
   const anyPublic = liveStreamUrlAllowed(manifest, servers);
@@ -2939,7 +3021,7 @@ function byteStream(value, manifest, servers, drop) {
   });
   const durationMs = Number.isFinite(value.durationMs) && value.durationMs > 0 ? Math.floor(value.durationMs) : 0;
   const expires = Number.isInteger(value.expiresInSeconds) && value.expiresInSeconds >= o().minExpiresInSeconds && value.expiresInSeconds <= o().maxExpiresInSeconds ? value.expiresInSeconds : 0;
-  for (const k of ["drm", "signing", "alternatives", "alternateHosts", "external", "portable", "url"]) {
+  for (const k of ["drm", "signing", "alternateHosts", "external", "portable", "url"]) {
     if (value[k] !== undefined) drop(`resolve: ${k} is ignored on a { source: "plugin" } stream`);
   }
   const out = { source: contract.byteSource.source, ...bytes, headers: {}, subtitles, audioTracks, expiresInSeconds: expires, drm: null };
@@ -2952,23 +3034,39 @@ function byteStream(value, manifest, servers, drop) {
   }
   const media = mediaOf(value.media);
   if (media) out.media = media;
+  const alternatives = alternativesOf(value.alternatives, "", (url) => {
+    if (manifest.streamHostsAny) return anyPublic(url);
+    try { check(url, "the video"); return true; } catch { return false; }
+  }, (manifest.apiVersion || 1) >= o().streamLabels.apiVersion, drop, true, bytes.handle);
+  if (alternatives.length) out.alternatives = alternatives;
   return out;
 }
 
 /**
  * A Stream's `alternatives` as the app keeps them: a bad, repeated or surplus entry is dropped, the rest still count.
  * With [labels] (PluginOutput.STREAM_LABELS_API_VERSION) each may carry a `label`, and an entry with no `url` but a
- * `ref` is a lazy copy `{ ref, label? }`, resolved by the app only when needed.
+ * `ref` is a lazy copy `{ ref, label? }`, resolved by the app only when needed. With [allowBytes] an entry may be a byte copy
+ * `{ source: "plugin", handle, size, mime, label? }`; [ownHandle] is the Stream's own, which no copy repeats.
  */
-function alternativesOf(list, url, ok, labels = false, drop = () => {}) {
+function alternativesOf(list, url, ok, labels = false, drop = () => {}, allowBytes = false, ownHandle = null) {
   if (!Array.isArray(list)) return [];
   const seen = new Set([url]);
   const seenRefs = new Set();
+  const seenHandles = new Set([ownHandle]);
   const out = [];
   for (const [i, a] of list.entries()) {
     if (out.length >= o().maxAlternatives) break;
     if (a === null || typeof a !== "object" || Array.isArray(a)) continue;
     const au = typeof a.url === "string" ? a.url : "";
+    if (allowBytes && a.source === contract.byteSource.source) {
+      const bytes = byteSourceOf(a, drop);
+      if (!bytes) { drop(`resolve: alternative #${i} dropped: ${BYTE_STREAM_INVALID}`); continue; }
+      if (seenHandles.has(bytes.handle)) continue;
+      seenHandles.add(bytes.handle);
+      const label = labels ? labelOf(a, `resolve: alternative #${i} label`, drop) : "";
+      out.push({ source: contract.byteSource.source, ...bytes, ...(label ? { label } : {}) });
+      continue;
+    }
     if (labels && au === "" && "ref" in a) {
       const ref = lazyRefOf(a.ref);
       if (ref === null) { drop(`resolve: alternative #${i} dropped: invalid ref (a non-blank string of at most ${o().streamLabels.maxRefChars} characters, no control characters)`); continue; }
@@ -3920,7 +4018,7 @@ export function checkOutput(fn, value, manifest, servers = [], { liveChannel = f
     // imageSource (apiVersion 13): what the app keeps of an image answer, or the reason it shows the placeholder.
     case "image": return { value: imageAnswer(parsed), drops };
     // Widevine is the `drm` capability (apiVersion 2 by the manifest rules): without it every DRM-shaped key refuses the stream.
-    case "resolve": return { value: stream(parsed, { manifest, servers, allowDrm: manifest.capabilities.includes("drm"), liveChannel, alternative, drop }), drops };
+    case "resolve": return { value: stream(parsed, { manifest, servers, allowDrm: manifest.capabilities.includes("drm"), liveChannel, drop }), drops };
     case "sign": {
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || parsed.headers === null || typeof parsed.headers !== "object" || Array.isArray(parsed.headers)) {
         throw new Error("sign didn't return { headers }");

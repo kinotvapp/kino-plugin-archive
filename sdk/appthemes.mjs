@@ -539,22 +539,29 @@ function parseGlow(g, where) {
 }
 
 function parseAssets(raw, id) {
+  const r = fileDecls(raw, `theme "${id}": `, "assets", "asset", S().maxAssets);
+  return r.ok ? r : err(r.message);
+}
+
+/** AppThemeParser.fileDecls: a theme's `assets` and a screen's `fonts`. [owner] starts each message, which carries no prefix. */
+export function fileDecls(raw, owner, key, noun, max, safePath = (p) => !p.startsWith("/") && !p.split("/").some((seg) => seg === ".." || seg === "")) {
   const s = S();
-  if (!Array.isArray(raw)) return err(`theme "${id}": "assets" must be a list`);
-  if (raw.length > s.maxAssets) return err(`theme "${id}": "assets" may list at most ${s.maxAssets} files`);
+  const fail = (message) => ({ ok: false, message });
+  if (!Array.isArray(raw)) return fail(`${owner}"${key}" must be a list`);
+  if (raw.length > max) return fail(`${owner}"${key}" may list at most ${max} files`);
   const out = [];
   for (let i = 0; i < raw.length; i++) {
-    const where = `theme "${id}": "assets[${i}]"`;
+    const where = `${owner}"${key}[${i}]"`;
     const a = raw[i];
-    if (!isObj(a)) return err(`${where} must be an object { "id", "path", "sha256", "bytes" }`);
+    if (!isObj(a)) return fail(`${where} must be an object { "id", "path", "sha256", "bytes" }`);
     const extra = unknownField(a, s.assetFields);
-    if (extra !== undefined) return err(`${where} has an unknown field: "${cut(extra)}"`);
-    if (typeof a.id !== "string" || !re(s.assetIdPattern).test(a.id)) return err(`${where}.id must be 2 to 40 characters: a-z, 0-9 and "-"`);
-    if (out.some((x) => x.id === a.id)) return err(`theme "${id}": the asset id "${a.id}" is used twice`);
+    if (extra !== undefined) return fail(`${where} has an unknown field: "${cut(extra)}"`);
+    if (typeof a.id !== "string" || !re(s.assetIdPattern).test(a.id)) return fail(`${where}.id must be 2 to 40 characters: a-z, 0-9 and "-"`);
+    if (out.some((x) => x.id === a.id)) return fail(`${owner}the ${noun} id "${a.id}" is used twice`);
     const path = typeof a.path === "string" ? a.path.replace(/^\.\//, "") : null;
-    if (path === null || path === "" || path.startsWith("/") || path.split("/").some((seg) => seg === ".." || seg === "")) return err(`${where}.path must be a relative path inside the plugin`);
-    if (typeof a.sha256 !== "string" || !/^[0-9a-fA-F]{64}$/.test(a.sha256)) return err(`${where}.sha256 must be 64 hexadecimal characters`);
-    if (!Number.isInteger(a.bytes) || a.bytes <= 0) return err(`${where}.bytes must be a whole number above 0`);
+    if (path === null || path === "" || !safePath(path)) return fail(`${where}.path must be a relative path inside the plugin`);
+    if (typeof a.sha256 !== "string" || !/^[0-9a-fA-F]{64}$/.test(a.sha256)) return fail(`${where}.sha256 must be 64 hexadecimal characters`);
+    if (!Number.isInteger(a.bytes) || a.bytes <= 0) return fail(`${where}.bytes must be a whole number above 0`);
     out.push({ id: a.id, path, sha256: a.sha256.toLowerCase(), bytes: a.bytes });
   }
   return ok(out);

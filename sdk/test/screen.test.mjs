@@ -2,7 +2,8 @@
 // (screen-cases.json: same verdicts, same log lines), run.mjs's `screen` / `screenEvent`, and the manifest's `screen` block.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -353,6 +354,20 @@ function sharedJson(x) {
   return Object.keys(o).length ? o : null;
 }
 
+/** apiVersion 44: each node's colour and drawing values by key, only the ones set. */
+function drawingAt(tree, cls) {
+  const got = {};
+  const walk = (x) => {
+    const st = x.style || {};
+    const o = {};
+    for (const k of ["background", "color", "paint", "tint", "polygon", "rotate", "italic", "border"]) if (st[k] !== null && st[k] !== undefined && st[k] !== false) o[k] = st[k];
+    got[x.key] = o;
+    childNodes(x).forEach(walk);
+  };
+  if (tree) walk(resolveResponsive(tree, "phone", cls));
+  return got;
+}
+
 test("screen-cases.json: the kit gives the app's verdicts and log lines", () => {
   assert.ok(cases.length >= 24);
   const expand = (v) => (typeof v === "string" ? v : v.repeat.repeat(v.times) + (v.then ?? ""));
@@ -366,7 +381,12 @@ test("screen-cases.json: the kit gives the app's verdicts and log lines", () => 
     const lang = c.lang === "en" ? "en" : "es";
     const { summary, dropped } = c.expected;
     if (c.kind === "tree" || c.kind === "form") {
-      const r = checkScreenTree(input, lang, c.widgets, { allowSeries: c.allowSeries !== false, settings: c.settings, imageRefs: !!c.imagePlugin });
+      const r = checkScreenTree(input, lang, c.widgets, { allowSeries: c.allowSeries !== false, settings: c.settings, imageRefs: !!c.imagePlugin, apiVersion: c.apiVersion, fonts: c.fonts });
+      const styleAt = { ...(c.expected.style && { compact: c.expected.style }), ...c.expected.styleAt };
+      for (const [cls, want] of Object.entries(styleAt)) {
+        const got = drawingAt(r.tree, cls);
+        assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got[k]])), want, `${c.name} ${cls}`);
+      }
       if (summary.binds !== undefined) assert.deepEqual(r.tree ? binds(r.tree) : {}, summary.binds, c.name);
       if (summary.settingsNodes !== undefined) assert.deepEqual(r.tree ? settingsNodes(r.tree) : [], summary.settingsNodes, c.name);
       // Screen asks: each qr's countdown fields and each steps node's items as read, by key.
@@ -381,6 +401,13 @@ test("screen-cases.json: the kit gives the app's verdicts and log lines", () => 
         const walk = (x) => { if (x.type === "steps") got[x.key] = { onStepTap: x.onStepTap?.name ?? null, items: x.items.map((it) => [it.key, it.state, it.children.length]) }; childNodes(x).forEach(walk); };
         if (r.tree) walk(r.tree);
         assert.deepEqual(got, summary.steps, c.name);
+      }
+      // apiVersion 44: each text's [font, size] as read, by key.
+      if (summary.textFonts !== undefined) {
+        const got = {};
+        const walk = (x) => { if (x.type === "text") got[x.key] = [x.font ?? null, x.size ?? null]; childNodes(x).forEach(walk); };
+        if (r.tree) walk(r.tree);
+        assert.deepEqual(got, summary.textFonts, c.name);
       }
       // Screen asks: each settings node's onSaved event name (null: none), by key.
       if (summary.onSaved !== undefined) {
@@ -633,6 +660,35 @@ test("run.mjs screen: --context and --state reach the plugin (device, size, lang
   assert.equal(tree.children[1].items[0].children[1].children[0].text, "First story");
 });
 
+test("run.mjs: from apiVersion 44 size carries width and height, in screenEvent too, and --context changes them", async () => {
+  const echo = 'export async function screen(c){return {type:"text",text:JSON.stringify(c.size)}}\nexport async function screenEvent(e){return {toast: JSON.stringify(e.size ?? null)}}\n';
+  const phone = { widthClass: "compact", heightClass: "medium", orientation: "portrait" };
+  await withVariant({ apiVersion: 44 }, echo, (dir) => {
+    const size = (...args) => JSON.parse(kit([...args, dir, "screen"]).json().text);
+    assert.deepEqual(size(), { ...phone, width: 412, height: 915 });
+    assert.deepEqual(size("--context", '{"device":"tv"}'), { widthClass: "expanded", heightClass: "medium", orientation: "landscape", width: 960, height: 540 });
+    assert.deepEqual(size("--context", '{"size":{"width":360}}'), { ...phone, width: 360, height: 915 });
+    const event = kit(["--context", '{"size":{"width":360,"height":640}}', dir, "screenEvent", "open"]);
+    assert.deepEqual(JSON.parse(event.json().toast.text), { ...phone, width: 360, height: 640 });
+  });
+  await withVariant({}, echo, (dir) => {
+    assert.deepEqual(JSON.parse(kit([dir, "screen"]).json().text), phone);
+    assert.equal(kit([dir, "screenEvent", "open"]).json().toast.text, "null");
+  });
+  const S = contract.manifest.screen.context.size;
+  assert.deepEqual([S.keys, S.dpKeys, S.dpApiVersion], [["widthClass", "heightClass", "orientation"], ["width", "height"], 44]);
+});
+
+test("run.mjs screen: at apiVersion 44 a context with no caps says how to ask for drawing and fonts", async () => {
+  const hint = /· this context's caps has no "drawing" and "fonts": an older Kino draws neither \(try --context '\{"caps":\["drawing","fonts"\]\}'\)/;
+  await withVariant({ apiVersion: 44 }, QUIET, (dir) => {
+    assert.match(kit([dir, "screen"]).err, hint);
+    assert.doesNotMatch(kit(["--context", '{"caps":["drawing"]}', dir, "screen"]).err, hint);
+    assert.doesNotMatch(kit([dir, "screenEvent", "open"]).err, hint);
+  });
+  assert.doesNotMatch(kit([demo, "screen"]).err, hint);
+});
+
 test("run.mjs screenEvent open (the reserved first call), then an event with its arg", () => {
   const open = kit([demo, "screenEvent", "open"]);
   assert.equal(open.status, 0, open.err);
@@ -874,6 +930,48 @@ test("manifest screen block: opensFrom (Task 7g), app parity", () => {
   assert.equal(verdict({ ...withSection, screen: { label: "N", opensFrom: ["settings"], menuOpens: "screen" } }).manifest.screen.menuOpens, "section");
 });
 
+test("manifest screen block: fonts (apiVersion 44), app parity", () => {
+  const font = (id = "kanit", path = "fonts/kanit.ttf") => ({ id, path, sha256: "a".repeat(64), bytes: 24472 });
+  const at44 = (fonts) => verdict({ apiVersion: 44, screen: { label: "N", fonts } });
+  assert.deepEqual(at44([font("kanit", "./fonts/kanit.ttf")]).manifest.screen.fonts, [font()]);
+  assert.equal(at44([font("aa"), font("bb"), font("cc")]).message, 'screen: "fonts" may list at most 2 files');
+  assert.equal(at44([font("kanit", "fonts/kanit.woff")]).message, 'screen: "fonts[0]" must be a .ttf or .otf file');
+  assert.equal(at44([font("kanit", "../a.ttf")]).message, 'screen: "fonts[0]".path must be a relative path inside the plugin');
+  assert.equal(at44([font(), font()]).message, 'screen: the font id "kanit" is used twice');
+  // The app's order: each entry's path is checked before any extension, and a path both unsafe and not a font is a path error.
+  assert.equal(at44([font("aa", "a.woff"), font("bb", "../b.ttf")]).message, 'screen: "fonts[1]".path must be a relative path inside the plugin');
+  assert.equal(at44([font("aa", "a b.woff")]).message, 'screen: "fonts[0]".path must be a relative path inside the plugin');
+  const enhanced = verdict({ apiVersion: 14, screen: { label: "N" }, enhancements: { 44: { screen: { label: "N", fonts: [font()] } } } });
+  assert.deepEqual(enhanced.manifest.screen.fonts, [font()]);
+  const below = verdict({ apiVersion: 43, screen: { label: "N", fonts: "nonsense" } });
+  assert.equal(below.ok, true);
+  assert.equal(below.manifest.screen.fonts, undefined);
+});
+
+test("validate.mjs refuses a screen font Kino would leave out of the install: missing, over the limit, or not the declared file", async () => {
+  const max = contract.manifest.screen.fonts.maxBytes;
+  const good = Buffer.from("a font, as far as the manifest goes");
+  const sha = (b) => createHash("sha256").update(b).digest("hex");
+  const font = (more = {}) => ({ id: "kanit", path: "fonts/kanit.ttf", sha256: sha(good), bytes: good.length, ...more });
+  const problems = (fonts, bytes) => withVariant({ apiVersion: 44, screen: { label: "N", fonts } }, QUIET, async (dir) => {
+    mkdirSync(join(dir, "fonts"));
+    if (bytes) writeFileSync(join(dir, "fonts", "kanit.ttf"), bytes);
+    return (await validate(dir)).problems;
+  });
+  assert.deepEqual(await problems([font()], good), []);
+  assert.deepEqual(await problems([font({ sha256: sha(good).toUpperCase() })], good), []);
+  assert.deepEqual(await problems([font()], null), ["fonts/kanit.ttf: not found on disk (declared in screen.fonts)"]);
+  const differs = [`fonts/kanit.ttf: size or sha256 differs from screen.fonts: this file is "bytes": ${good.length}, "sha256": "${sha(good)}"`];
+  assert.deepEqual(await problems([font({ bytes: 9 })], good), differs);
+  assert.deepEqual(await problems([font({ sha256: "a".repeat(64) })], good), differs);
+  const big = Buffer.alloc(max + 1);
+  assert.deepEqual(await problems([font({ sha256: sha(big), bytes: big.length })], big), [`fonts/kanit.ttf: ${max + 1} bytes is over the ${max} Kino accepts for a font: trim it to the letters you use`]);
+  // Declared only in enhancements["44"], it is checked the same; below 44 the key is not read.
+  const enhanced = { apiVersion: 14, screen: { label: "N" }, enhancements: { 44: { screen: { label: "N", fonts: [font()] } } } };
+  assert.deepEqual(await withVariant(enhanced, QUIET, async (dir) => (await validate(dir)).problems), ["fonts/kanit.ttf: not found on disk (declared in screen.fonts)"]);
+  assert.deepEqual(await withVariant({ apiVersion: 43, screen: { label: "N", fonts: [font()] } }, QUIET, async (dir) => (await validate(dir)).problems), []);
+});
+
 test("manifest screen block: replaces categories needs a catalog (Task 8), app parity", () => {
   const catalog = { capabilities: ["screen", "home", "browse", "resolve"] };
   const ok = verdict({ ...catalog, screen: { label: "N", replaces: ["categories", "categories"] } });
@@ -904,6 +1002,17 @@ test("manifest screen block: settingsButton labels are scrubbed and 1 to 40 char
     const r = verdict({ screen: { label: "N", settingsButton: v } });
     assert.equal(r.message, 'The "screen.settingsButton" field must be an object whose "label" and "labelEn" are 1 to 40 characters', JSON.stringify(v));
   }
+});
+
+test("manifest screen block: orientation is any, landscape or portrait", () => {
+  assert.equal(verdict({ screen: { label: "N" } }).manifest.screen.orientation, undefined);
+  assert.equal(verdict({ screen: { label: "N", orientation: "any" } }).manifest.screen.orientation, undefined);
+  for (const v of ["landscape", "portrait"]) assert.equal(verdict({ screen: { label: "N", orientation: v } }).manifest.screen.orientation, v);
+  for (const v of ["Portrait", "", 1, true, ["portrait"]]) {
+    const r = verdict({ screen: { label: "N", orientation: v } });
+    assert.equal(r.message, 'The "screen.orientation" field must be "any", "landscape" or "portrait"', JSON.stringify(v));
+  }
+  assert.deepEqual(contract.manifest.screen.orientations, ["any", "landscape", "portrait"]);
 });
 
 test("manifest: the block and the capability need each other; below apiVersion 14 both are unknown", () => {
@@ -1049,4 +1158,10 @@ test("imageSource: a handle is kept as the kit's classic ref only when the plugi
   const [img, hero] = on.tree.children;
   assert.deepEqual([img.url, hero.image, hero.logo], [ref, ref, ref]);
   assert.equal(checkScreenTree(tree, "es").dropped.length, 3);
+});
+
+test("a panel says a font is not drawn there, a screen that it is not declared", () => {
+  const text = { type: "text", text: "a", font: "kanit" };
+  assert.deepEqual(checkPanelScreen({ format: "screen", root: { type: "col", children: [text] } }, "es").dropped, ['screen: text font "kanit" is not drawn here, dropped']);
+  assert.deepEqual(checkScreenTree(text, "es", undefined, { apiVersion: 44 }).dropped, ['screen: text font "kanit" is not one of the manifest\'s screen.fonts, dropped']);
 });

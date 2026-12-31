@@ -87,6 +87,8 @@ export function consentLines(m, { authorFingerprint = null } = {}) {
   if (m.capabilities.includes(contract.kinoJobs.capability)) line(((m.jobs || []).some((j) => j.perProfile) ? contract.kinoJobs.consentLinePerProfile : contract.kinoJobs.consentLine).es, true);
   // apiVersion 14 "ai" (PluginConsent.extraLines, Task 8r): what it sends leaves the device for a third-party AI service: red.
   if (m.capabilities.includes(contract.kinoAi.capability)) line(contract.kinoAi.consentLine.es, true);
+  // apiVersion 44 "aiProvider": it receives what the person asks and watched: red.
+  if (m.capabilities.includes(contract.aiProvider.capability)) line(contract.aiProvider.consentLine.es, true);
   // apiVersion 15 "identity" (PluginConsent.extraLines): who the person is on Telegram may leave the device: red.
   // apiVersion 31 "manage" (PluginConsent.extraLines): updates of the author's plugins install with no sheet: red. Kino names the
   // GitHub owner the manager was installed from; the kit, the manifest's author.
@@ -332,6 +334,24 @@ export function resolveAheadNote() {
 export function catalogLargeNote() {
   const L = contract.catalog.large;
   return `catalogLarge: Kino ${contract.additiveFromApp["manifest.catalogLarge"]} or later lets kino.catalog hold ${L.maxItems.toLocaleString("en-US")} items and ${L.maxDbBytes / 1048576} MiB (instead of ${contract.catalog.maxItems.toLocaleString("en-US")} and ${contract.catalog.maxDbBytes / 1048576} MiB), and refuses an upsert with limit while the device has less than ${L.minFreeBytes / 1048576} MiB free. An older Kino ignores the field: there the normal limits apply, so handle a limit error`;
+}
+
+/**
+ * "trailerByIds" (contract.manifest.trailerByIds, additive): the app never refuses a plugin over it, so what it leaves out of the
+ * list, and a list that does nothing for want of the `trailer` capability, are warnings here. [raw] is the manifest as written,
+ * [m] as validateManifest read it, its enhancements included.
+ */
+export function trailerByIdsWarnings(raw, m) {
+  const T = contract.manifest.trailerByIds, v = raw?.trailerByIds;
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || !v.length || !v.every((id) => T.values.includes(id))) return [`trailerByIds: ${T.badMessage}`];
+  return m.capabilities.includes(T.requires) ? [] : [`trailerByIds: ${T.needsTrailerMessage}`];
+}
+
+/** What a `"trailerByIds"` that counts means for the author: when Kino asks and with what, and what an older Kino does. */
+export function trailerByIdsNote() {
+  const T = contract.manifest.trailerByIds;
+  return `trailerByIds: Kino ${contract.additiveFromApp["manifest.trailerByIds"]} or later also calls trailer({ type, ids }) for a title another plugin listed, when the person asks for its trailer and its own plugin has none; ids holds only the ids you list, answer null for a title you do not know, and all the plugins asked share ${T.totalMs / 1000} s. For your own titles it is trailer(ref), as always. An older Kino ignores the field`;
 }
 
 /** The tracking consent line for [hosts], as the app's Tracking.consentLine builds it (`.invalid` placeholders left out). */
@@ -702,6 +722,9 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   warnings.push(...resolveAheadWarnings(rawManifest, m));
   if (m.resolveAhead) notes.push(resolveAheadNote());
   if (m.catalogLarge === true) notes.push(catalogLargeNote());
+  // "trailerByIds": like resolveAhead, what the app leaves out is said loudly and what counts is explained.
+  warnings.push(...trailerByIdsWarnings(rawManifest, m));
+  if (m.trailerByIds.length && m.capabilities.includes(contract.manifest.trailerByIds.requires)) notes.push(trailerByIdsNote());
   if (m.browser) {
     notes.push(m.browserPages
       ? "kino.browser.capture and kino.browser.page only work in the app (a hidden WebView); here they answer browser_unavailable, so test on a device. Kino never solves captchas: a page that asks to confirm a human is there answers blocked"
@@ -827,7 +850,7 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   if ((m.capabilities || []).includes(contract.kinoAi.capability)) {
     // Task 8r: what the AI is and is not, so the author treats the reply as untrusted data and keeps a fallback.
     const A = contract.kinoAi;
-    notes.push(`ai: kino.ai.ask sends your prompt to a third-party AI (Kilo) and answers { ok, text, model } or { ok: false, error } (never throws); only after the person's own press (${A.fromFunctions.join(", ")}) or from your scheduled job; ${A.limits.perMinute} a minute, ${A.limits.perDay} a day, one at a time, ${A.limits.timeoutMs / 1000} s. The reply is untrusted: a prompt can be injected through what you send, so validate every field and never execute or follow it; json: true only asks for JSON. Tell the person in your own UI what you send. The person may refuse it or switch it off: keep a fallback. The kit answers canned text: KINO_AI_REPLY=..., KINO_AI_ERROR=<code>, KINO_AI_REVOKED=1`);
+    notes.push(`ai: kino.ai.ask sends your prompt to Kino's AI (a third-party service) and answers { ok, text, model } or { ok: false, error } (never throws); only after the person's own press (${A.fromFunctions.join(", ")}) or from your scheduled job; ${A.limits.perMinute} a minute, ${A.limits.perDay} a day, one at a time, ${A.limits.timeoutMs / 1000} s. The reply is untrusted: a prompt can be injected through what you send, so validate every field and never execute or follow it; json: true only asks for JSON. Tell the person in your own UI what you send. The person may refuse it or switch it off: keep a fallback. The kit answers canned text: KINO_AI_REPLY=..., KINO_AI_ERROR=<code>, KINO_AI_REVOKED=1`);
   }
   if ((m.capabilities || []).includes(contract.kinoIdentity.capability)) {
     // apiVersion 15: what the identity is and is not, so the author's server verifies the token and never trusts the id alone.
@@ -904,6 +927,14 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
         const refusal = panelIconProblem(readFileSync(file));
         if (refusal) problems.push(`${m.screen.iconFile}: ${refusal}`);
       }
+    }
+    // apiVersion 44 fonts: Kino installs the plugin without a file that fails these, and its texts are then in Kino's letter.
+    for (const f of m.screen.fonts ?? []) {
+      const file = join(dir, f.path), max = contract.manifest.screen.fonts.maxBytes;
+      if (!existsSync(file)) { problems.push(`${f.path}: not found on disk (declared in screen.fonts)`); continue; }
+      const b = readFileSync(file), sha256 = createHash("sha256").update(b).digest("hex");
+      if (b.length > max) problems.push(`${f.path}: ${b.length} bytes is over the ${max} Kino accepts for a font: trim it to the letters you use`);
+      else if (b.length !== f.bytes || sha256 !== f.sha256) problems.push(`${f.path}: size or sha256 differs from screen.fonts: this file is "bytes": ${b.length}, "sha256": "${sha256}"`);
     }
     // The screen's own timers: Kino drops a bad one (never refuses the plugin) and says so in the plugin's log.
     if (m.screen.every !== undefined) for (const line of checkScreenTimers(m.screen.every).dropped) notes.push(`screen.every: Kino logs ${line}`);

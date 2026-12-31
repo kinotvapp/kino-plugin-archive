@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { adbCommands, buildPluginFile, COMMUNITY_PACKAGE, debounce, parseArgs, PLAY_PACKAGE, remotePath, removesRemote, resultKind, snapshot, zip } from "../dev.mjs";
+import { adbCommands, buildPluginFile, COMMUNITY_PACKAGE, debounce, parseArgs, PLAY_PACKAGE, pushOnce, remotePath, removesRemote, resultKind, snapshot, zip } from "../dev.mjs";
 
 /** The entries of a ZIP read back through its central directory, as Kino's reader does. */
 function unzip(buf) {
@@ -46,12 +46,15 @@ test("arguments: defaults, a device, watch, the Play package and the folder", ()
   }
 });
 
-test("the adb commands: mkdir, push, the explicit broadcast to Kino's receiver and the logcat of its tag", () => {
+test("the adb commands: the folder, push, the explicit broadcast to Kino's receiver and the logcat of its tag", () => {
   const remote = remotePath(COMMUNITY_PACKAGE, "demo");
-  assert.deepEqual(remote, { dir: "/sdcard/Android/data/com.arkiv.player.light/files/kino-dev", file: "/sdcard/Android/data/com.arkiv.player.light/files/kino-dev/demo.kinoplugin" });
+  assert.deepEqual(remote, { dir: "/sdcard/Android/data/com.arkiv.player.light/files", file: "/sdcard/Android/data/com.arkiv.player.light/files/demo.kinoplugin" });
   assert.equal(remotePath(COMMUNITY_PACKAGE, "demo", "download").file, "/sdcard/Download/kino-dev/demo.kinoplugin");
   const c = adbCommands({ serial: "R58M123", pkg: COMMUNITY_PACKAGE, local: "/tmp/demo.kinoplugin", remote: remote.file, token: "ab12", sha256: "f".repeat(64) });
-  assert.deepEqual(c.mkdir, ["-s", "R58M123", "shell", "mkdir", "-p", remote.dir]);
+  // adb never makes Kino's own folder: made by the shell, Kino could not enter it (Android 11 and later).
+  assert.doesNotMatch(c.folder.join(" "), /mkdir/);
+  assert.deepEqual(adbCommands({ pkg: COMMUNITY_PACKAGE, local: "x", remote: "/sdcard/Download/kino-dev/demo.kinoplugin", token: "t", dest: "download" }).folder,
+    ["shell", "mkdir -p /sdcard/Download/kino-dev && echo ready; true"]);
   assert.deepEqual(c.push, ["-s", "R58M123", "push", "/tmp/demo.kinoplugin", remote.file]);
   assert.deepEqual(c.broadcast, [
     "-s", "R58M123", "shell", "am", "broadcast", "-a", "com.arkiv.player.DEV_PUSH",
@@ -77,6 +80,71 @@ test("an id Kino would refuse never names a path or an adb argument", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** The names in the pushed file of a screen plugin whose a.ttf and big.ttf exist and gone.ttf does not. */
+function pushed(manifest) {
+  const dir = mkdtempSync(join(tmpdir(), "kino-dev-font-"));
+  try {
+    writeFileSync(join(dir, "plugin.js"), "export {}");
+    writeFileSync(join(dir, "a.ttf"), Buffer.alloc(10));
+    writeFileSync(join(dir, "big.ttf"), Buffer.alloc(300001));
+    writeFileSync(join(dir, "kino-plugin.json"), JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", entry: "plugin.js", hosts: ["example.com"], capabilities: ["screen"], ...manifest }));
+    return [...unzip(buildPluginFile(dir).bytes).keys()].sort();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const font = (id, path) => ({ id, path, sha256: "a".repeat(64), bytes: 10 });
+const bare = ["kino-export.json", "kino-plugin.json", "plugin.js"];
+
+/** A push with a pretended adb: [ready] what the folder check says each time, [lines] Kino's answers in order. What it did, in order. */
+async function pretended({ ready, lines, dest = "app" }) {
+  const dir = mkdtempSync(join(tmpdir(), "kino-dev-flow-"));
+  const did = [], logged = [];
+  try {
+    writeFileSync(join(dir, "plugin.js"), "export {}");
+    writeFileSync(join(dir, "kino-plugin.json"), JSON.stringify({ id: "demo", name: "Demo", version: "1.0.0", apiVersion: 14, entry: "plugin.js", hosts: ["example.com"], capabilities: ["screen"], screen: { label: "N" } }));
+    const exec = (adb, args) => {
+      const what = args.includes("push") ? "push" : args.includes("broadcast") ? "ask" : args.includes("rm") ? "remove" : "folder";
+      did.push(what);
+      return what === "folder" ? (ready.shift() ? "ready\n" : "") : "";
+    };
+    const kind = await pushOnce({ ...parseArgs(["push", dir]), dest, adb: "no-adb-in-a-test" }, (l) => logged.push(l), { exec, awaitLine: async () => lines.shift() ?? null });
+    return { kind, did, logged };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a push goes straight into Kino's own folder; where there is none yet, Kino is asked to make it first", async () => {
+  assert.deepEqual(await pretended({ ready: [true], lines: ["[t] installed: demo 1.0.0"] }), { kind: "installed", did: ["folder", "push", "ask"], logged: ["installed: demo 1.0.0"] });
+  assert.deepEqual(await pretended({ ready: [false, true], lines: ["[t] refused: not a readable file inside /x", "[t] installed: demo 1.0.0"] }),
+    { kind: "installed", did: ["folder", "ask", "folder", "push", "ask"], logged: ["installed: demo 1.0.0"] });
+});
+
+test("with no folder and a Kino that makes none (developer mode off), nothing is pushed and its answer is said", async () => {
+  const off = await pretended({ ready: [false, false], lines: ["[t] devmode off"] });
+  assert.equal(off.kind, "off");
+  assert.ok(!off.did.includes("push"));
+  assert.deepEqual(off.logged, ["devmode off"]);
+  const silent = await pretended({ ready: [false, false], lines: [] });
+  assert.equal(silent.kind, "error");
+  assert.match(silent.logged[0], /no answer from Kino/);
+});
+
+test("the pushed file carries the screen fonts that exist and fit", () => {
+  assert.deepEqual(pushed({ apiVersion: 44, screen: { label: "N", fonts: [font("aa", "a.ttf"), font("bb", "big.ttf")] } }), ["a.ttf", ...bare]);
+  assert.deepEqual(pushed({ apiVersion: 44, screen: { label: "N", fonts: [font("cc", "gone.ttf")] } }), bare);
+});
+
+test("below apiVersion 44 no font is pushed: the app would refuse a file it does not declare", () => {
+  assert.deepEqual(pushed({ apiVersion: 43, screen: { label: "N", fonts: [font("aa", "a.ttf")] } }), bare);
+});
+
+test("fonts declared only in enhancements[\"44\"] are pushed", () => {
+  const enhancements = { 44: { screen: { label: "N", fonts: [font("aa", "./a.ttf")] } } };
+  assert.deepEqual(pushed({ apiVersion: 14, screen: { label: "N" }, enhancements }), ["a.ttf", ...bare]);
 });
 
 test("--watch compares contents: the same bytes rewritten are no change, a changed byte is", () => {

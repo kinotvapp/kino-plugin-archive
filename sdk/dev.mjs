@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync } from "node:zlib";
+import { contract, validateManifest } from "./contract.mjs";
 import { INDEX_FILE } from "./packs-limits.mjs";
 
 /** The community APK's applicationId, and the Play build's. */
@@ -58,21 +59,23 @@ export function parseArgs(argv) {
 }
 
 /**
- * Where the file goes on the device. `app` (default): Kino's own external files folder, which Kino reads with no permission.
- * `download`: Download/kino-dev, which Kino reads only where Android lets it (All files access on Android 11 and later).
+ * Where the file goes on the device. `app` (default): Kino's own external files folder, which Kino reads with no permission; in it and
+ * not in a folder of adb's, which on Android 11 and later belongs to the shell and Kino cannot enter. `download`: Download/kino-dev, which Kino reads only where Android lets it (All files access on Android 11 and later).
  */
 export function remotePath(pkg, id, dest = "app") {
   if (!PLUGIN_ID.test(id)) throw new Error(`"${id}" is not a plugin id Kino accepts (a-z, 0-9 and "-", 2 to 40 characters)`);
-  const dir = dest === "download" ? "/sdcard/Download/kino-dev" : `/sdcard/Android/data/${pkg}/files/kino-dev`;
+  const dir = dest === "download" ? "/sdcard/Download/kino-dev" : `/sdcard/Android/data/${pkg}/files`;
   return { dir, file: `${dir}/${id}.kinoplugin` };
 }
 
 /** The adb argument lists of one push ([serial] null: adb's only device). */
-export function adbCommands({ serial = null, pkg = COMMUNITY_PACKAGE, local, remote, token, sha256 }) {
+export function adbCommands({ serial = null, pkg = COMMUNITY_PACKAGE, local, remote, token, sha256, dest = "app" }) {
   const s = serial ? ["-s", serial] : [];
   const dir = remote.slice(0, remote.lastIndexOf("/"));
   return {
-    mkdir: [...s, "shell", "mkdir", "-p", dir],
+    // Prints "ready" when the folder is there. Kino's own is never made from here (pushOnce asks Kino); one an earlier kit made, the
+    // shell's (-O) and empty, goes, so Kino can make its own.
+    folder: [...s, "shell", dest === "download" ? `mkdir -p ${dir} && echo ready; true` : `[ -O ${dir} ] && rmdir ${dir}/kino-dev ${dir} 2>/dev/null; [ -d ${dir} ] && echo ready; true`],
     push: [...s, "push", local, remote],
     // -f 32: FLAG_INCLUDE_STOPPED_PACKAGES, so a Kino that was force-stopped still gets it.
     broadcast: [...s, "shell", "am", "broadcast", "-a", ACTION, "-n", `${pkg}/${RECEIVER}`, "-f", "32", "--es", "file", remote, "--es", "sha256", sha256, "--es", "token", token],
@@ -146,6 +149,13 @@ export function pluginFiles(dir) {
     for (const f of list ?? []) names.push(f.path);
   }
   const files = [["kino-plugin.json", manifestBytes]];
+  // apiVersion 44 screen.fonts, as the app reads the manifest (version gate and enhancements): it refuses a file holding a font
+  // it does not declare. A missing or oversize one is left out, as Kino's install leaves it out.
+  const F = contract.manifest.screen.fonts;
+  for (const f of validateManifest(manifestBytes.toString("utf8")).manifest?.screen?.fonts ?? []) {
+    const at = join(root, f.path);
+    if (existsSync(at) && statSync(at).size <= F.maxBytes) names.push(f.path);
+  }
   for (const n of names) if (!files.some(([have]) => have === n)) files.push([n, readFileSync(join(root, n))]);
   return { manifest: m, files };
 }
@@ -191,7 +201,8 @@ export function buildPluginFile(dir, now = new Date()) {
     version: m.version, originalAddress: null, kinoVersion: "kit-dev",
     files: Object.fromEntries(files.map(([n, d]) => [n, createHash("sha256").update(d).digest("hex")]).sort(([a], [b]) => (a < b ? -1 : 1))),
   };
-  return { id: m.id, version: m.version, bytes: zip([...files, ["kino-export.json", Buffer.from(JSON.stringify(info, null, 2))]]) };
+  // Not indented: Kino up to 1.1.1 refuses more than 16 KB of it, which a game of some 170 files is past.
+  return { id: m.id, version: m.version, bytes: zip([...files, ["kino-export.json", Buffer.from(JSON.stringify(info))]]) };
 }
 
 /**
@@ -246,8 +257,8 @@ async function prepare(o) {
   await refreshGameFiles(dir);
 }
 
-/** One push: build, pack, adb push, broadcast, Kino's answer. Returns its result kind (or "error"). */
-export async function pushOnce(o, log = console.log, { prepared = false } = {}) {
+/** One push: build, pack, adb push, broadcast, Kino's answer. Returns its result kind (or "error"). [exec] and [awaitLine]: for tests. */
+export async function pushOnce(o, log = console.log, { prepared = false, exec = execFileSync, awaitLine = awaitResult } = {}) {
   const dir = resolve(o.dir);
   if (!prepared) await prepare(o);
   const { id, version, bytes } = buildPluginFile(dir);
@@ -256,21 +267,30 @@ export async function pushOnce(o, log = console.log, { prepared = false } = {}) 
     const local = join(tmp, `${id}.kinoplugin`);
     writeFileSync(local, bytes);
     const remote = remotePath(o.pkg, id, o.dest);
-    const token = randomBytes(6).toString("hex");
     const sha256 = createHash("sha256").update(bytes).digest("hex");
-    const cmd = adbCommands({ serial: o.device, pkg: o.pkg, local, remote: remote.file, token, sha256 });
-    execFileSync(o.adb, cmd.mkdir, { stdio: "ignore" });
-    execFileSync(o.adb, cmd.push, { stdio: "ignore" });
-    const answer = awaitResult(o.adb, cmd.logcat, token);
-    execFileSync(o.adb, cmd.broadcast, { stdio: "ignore" });
-    const line = await answer;
+    const commands = (token) => adbCommands({ serial: o.device, pkg: o.pkg, local, remote: remote.file, token, sha256, dest: o.dest });
+    const cmd = commands("");
+    const folder = () => String(exec(o.adb, cmd.folder, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).includes("ready");
+    const ask = () => {
+      const token = randomBytes(6).toString("hex");
+      const answer = awaitLine(o.adb, commands(token).logcat, token);
+      exec(o.adb, commands(token).broadcast, { stdio: "ignore" });
+      return answer;
+    };
+    let line = null, there = folder();
+    // A Kino that never used its folder makes it as it looks for the file, which is not there yet: that first answer is a refusal.
+    if (!there) { line = await ask(); there = folder(); }
+    if (there) {
+      exec(o.adb, cmd.push, { stdio: "ignore" });
+      line = await ask();
+    }
     if (!line) {
       log(`${id} ${version}: no answer from Kino in ${RESULT_TIMEOUT_MS / 1000} s (is ${o.pkg} installed and up to date?)`);
       return "error";
     }
     log(line.replace(/^\[[A-Za-z0-9]+\]\s*/, ""));
     const kind = resultKind(line) ?? "error";
-    if (removesRemote(kind)) { try { execFileSync(o.adb, cmd.remove, { stdio: "ignore" }); } catch {} }
+    if (removesRemote(kind)) { try { exec(o.adb, cmd.remove, { stdio: "ignore" }); } catch {} }
     return kind;
   } finally {
     rmSync(tmp, { recursive: true, force: true });

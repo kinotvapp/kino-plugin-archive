@@ -75,12 +75,28 @@ test("resolve refuses a malformed byteSource stream with the app's reason", () =
   }
 });
 
-test("without the capability, below apiVersion 13, for a live channel or a lazy copy, `source` is ignored", () => {
+test("without the capability, below apiVersion 13 or for a live channel, `source` is ignored", () => {
   const plain = validateManifest(JSON.stringify({ ...base, apiVersion: 13, capabilities: ["search", "resolve"] })).manifest;
   assert.equal(allowsByteSource(plain), false);
   assert.throws(() => checkOutput("resolve", stream, plain), (e) => e.message !== INVALID);
   assert.throws(() => checkOutput("resolve", stream, m(), [], { liveChannel: true }), (e) => e.message !== INVALID);
-  assert.throws(() => checkOutput("resolve", stream, m(), [], { alternative: true }), (e) => e.message !== INVALID);
+  // A lazy copy may answer a byte stream.
+  assert.equal(checkOutput("resolve", stream, m(), [], { alternative: true }).value.handle, "msg:1");
+});
+
+test("a byte stream and a url stream keep byte copies as the app does", () => {
+  const alternatives = [
+    { ref: "r720", label: "720p" }, { url: "https://api.example.com/b.mp4", label: "url" },
+    { ...stream, label: "same as the stream" }, { ...stream, handle: "bad", size: 0 },
+    { ...stream, handle: "h2", mime: "video/webm", label: "480p" }, { ...stream, handle: "h2", label: "again" },
+  ];
+  const out = checkOutput("resolve", { ...stream, alternatives }, m()).value;
+  assert.deepEqual(out.alternatives.map((a) => a.label), ["720p", "url", "480p"]);
+  assert.deepEqual(out.alternatives[2], { source: "plugin", handle: "h2", size: 10_000, mime: "video/webm", label: "480p" });
+  const url = { url: "https://api.example.com/v.mp4", alternatives: [{ ...stream, handle: "h2" }] };
+  assert.equal(checkOutput("resolve", url, m()).value.alternatives[0].handle, "h2");
+  const plain = validateManifest(JSON.stringify({ ...base, apiVersion: 13, capabilities: ["search", "resolve"] })).manifest;
+  assert.equal(checkOutput("resolve", url, plain).value.alternatives, undefined);
 });
 
 // --- read through the shim, as PluginByteStreams calls it ---
@@ -186,4 +202,18 @@ test("run.mjs image writes the picture to a file and needs imageSource", () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /imageSource/);
   } finally { rmSync(noCap, { recursive: true, force: true }); }
+});
+
+test("reading: each field on its own, a bad one ignored with a note", () => {
+  const reading = (r) => checkOutput("resolve", { ...stream, reading: r }, m());
+  assert.deepEqual(reading({ chunkBytes: 262144, ahead: 6, keep: 16 }).value.reading, { chunkBytes: 262144, ahead: 6, keep: 16 });
+  assert.deepEqual(reading({ ahead: 0 }).value.reading, { ahead: 0 });
+  assert.deepEqual(reading({ chunkBytes: 2097152, ahead: 9, keep: 1 }).value.reading, { keep: 1 });
+  for (const bad of [null, 7, {}, { chunkBytes: 4096, ahead: -1, keep: 24 }, { chunkBytes: "262144", ahead: 1.5, keep: 0 }]) {
+    assert.equal(reading(bad).value.reading, undefined, JSON.stringify(bad));
+  }
+  assert.ok(reading({ ahead: 99 }).drops.some((d) => d.includes("reading.ahead")));
+  assert.equal(checkOutput("resolve", stream, m()).value.reading, undefined);
+  const copy = { ...stream, handle: "h2", reading: { chunkBytes: 524288 } };
+  assert.deepEqual(checkOutput("resolve", { ...stream, alternatives: [copy] }, m()).value.alternatives[0].reading, { chunkBytes: 524288 });
 });

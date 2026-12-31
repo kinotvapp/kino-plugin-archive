@@ -87,6 +87,8 @@ export function jobKino(kino, budget, log = () => {}) {
   if (kino.theme !== null && typeof kino.theme === "object") {
     out.theme = Object.freeze(Object.fromEntries(Object.keys(kino.theme).map((f) => [f, async () => { log(`Kino: kino.theme.${f} is not available in a scheduled job (refused)`); return { applied: false, error: "not_allowed" }; }])));
   }
+  // No screen in a job: nothing to vibrate for, and `available` is false (not the Proxy above, which would read as truthy).
+  if (kino.haptics) out.haptics = Object.freeze({ available: false, vibrate: asyncRefused("kino.haptics") });
   // apiVersion 17: kino.tmdb, each call one of the run's requests (the app's PluginKinoServices.tmdb).
   if (typeof kino.tmdb === "function") out.tmdb = (...args) => (budget.takeFetch() ? kino.tmdb(...args) : Promise.reject(limitError()));
   // apiVersion 35 (additiveFromApp "job.plugins"): call, callAll and providers to the doors the plugin consumes, each one of the
