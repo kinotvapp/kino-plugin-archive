@@ -434,7 +434,7 @@ interface KinoClockLive {
  * by calling the plugin's `read` export (see `KinoPlugin.read`). `handle` is opaque to Kino (1..512 characters, the plugin
  * decides what it means); `size` is the total byte length; `mime` the media type (e.g. "video/mp4"). It casts to a
  * Chromecast or a DLNA TV (served from the phone over the LAN, every byte still from `read`) when `mime` is a video or audio
- * file type other than MPEG-TS. With the "download" capability a video one can be saved (Kino 1.1.3): encrypted, and played
+ * file type other than MPEG-TS. With the "download" capability a video one can be saved (Kino 1.2.0): encrypted, and played
  * only in Kino on that device, never cast; an audio one is not downloadable.
  */
 interface KinoPluginByteStream {
@@ -445,13 +445,13 @@ interface KinoPluginByteStream {
   /** As on `KinoStream`. */
   label?: string;
   /**
-   * Kino 1.1.3 (`typeof kino.pluginVersion === "string"`): other copies for the "Servidor" menu, as on `KinoStream`: a URL, a
+   * Kino 1.2.0 (`typeof kino.pluginVersion === "string"`): other copies for the "Servidor" menu, as on `KinoStream`: a URL, a
    * lazy `{ ref, label }` (whose `resolve` may answer a byte stream) or another byte stream with its own `handle`. Older Kinos
    * ignore them.
    */
   alternatives?: KinoStreamAlternative[];
   /**
-   * Kino 1.1.3: how this stream asks to be read; every field optional, one that is not in range is ignored. `chunkBytes`: the
+   * Kino 1.2.0: how this stream asks to be read; every field optional, one that is not in range is ignored. `chunkBytes`: the
    * bytes per `read` call, 262144, 524288 or 1048576 (the default); a smaller one helps a slow source show the first picture
    * sooner. `ahead`: chunks read before they are needed, 0..8 (default 3). `keep`: chunks kept once read, 1..23 (default 8).
    * A memory-constrained device never goes above 3 and 8.
@@ -1642,7 +1642,7 @@ type KinoScreenGo =
  */
 
 /**
- * `go: { updateResolver: true }` (Kino 1.1.3, additive: no apiVersion is needed to send it; a Kino that does not know it drops the
+ * `go: { updateResolver: true }` (Kino 1.2.0, additive: no apiVersion is needed to send it; a Kino that does not know it drops the
  * whole go and the screen stays as it is): opens Kino's verified install sheet for the app YOUR installed manifest declares in
  * `externalResolver`, even when another build of it is installed; when the installed app already has that `sha256` Kino only says so.
  * It carries nothing: the package, url and hash come from your installed manifest, so a new resolver build needs a plugin release.
@@ -1777,7 +1777,7 @@ type KinoScreenInstalled = Record<string, boolean>;
  * `go: { installPlugin: { repo } }` (apiVersion 19, the sixteenth shape): Kino opens its own install sheet for `repo` (the same one
  * as Agregar un plugin), over your screen (no navigation to Plugins), so the person can install another plugin (a dependency of
  * yours, a sibling) in one tap and one confirmation. Nothing installs without the person's own Instalar on that sheet. When that
- * plugin is already installed, Kino 1.1.3+ checks it for an update instead (its card's "Buscar actualización": applies what asks
+ * plugin is already installed, Kino 1.2.0+ checks it for an update instead (its card's "Buscar actualización": applies what asks
  * for nothing new, opens the consent sheet when it does, or says it is up to date; your open screen is asked again after), so
  * `{ repo: kino.pluginRepo }` updates your own plugin. An older Kino only says it is already installed. To show "Instalado"
  * instead of a button, declare it in the manifest's `recommends` and read `installed`.
@@ -4338,13 +4338,13 @@ declare namespace kino {
    */
   const pluginApiVersion: number | undefined;
   /**
-   * The `version` of the manifest this code came with, also during the install-time load. Kino 1.1.3, additive:
+   * The `version` of the manifest this code came with, also during the install-time load. Kino 1.2.0, additive:
    * `undefined` on an older Kino (detect with `typeof kino.pluginVersion === "string"`).
    */
   const pluginVersion: string | undefined;
   /**
    * `"owner/name"` (case as installed, without folder or `@ref`) when the plugin was installed from a GitHub repo;
-   * `null` otherwise (a `url:` manifest, a file, a developer push, a converted addon). Kino 1.1.3: `undefined` before.
+   * `null` otherwise (a `url:` manifest, a file, a developer push, a converted addon). Kino 1.2.0: `undefined` before.
    */
   const pluginRepo: string | null | undefined;
   /**
@@ -5175,7 +5175,7 @@ declare namespace kino {
    * declare, too large). A request that is not valid throws a TypeError naming the field.
    *
    * @example
-   *   const r = await kino.theme.applyFromUrl({ url: "https://konachan.com/image/abc.jpg",
+   *   const r = await kino.theme.applyFromUrl({ url: "https://img.example.com/abc.jpg",
    *     colors: { primary: "#FB7299", background: "#0E0E0E" }, name: "Wallpaper de Anime", fit: "cover", dim: 0.4 });
    *   const r2 = await kino.theme.applyFromImage({ base64: "data:image/jpeg;base64,/9j/4AAQ...", name: "Mi Wallpaper" });
    */
