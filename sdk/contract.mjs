@@ -680,7 +680,9 @@ function withEnhancements(o, base, opts, exports) {
   let merged = { ...o };
   delete merged.enhancements;
   // Task 18 (G1): a top-level `jobs` the plugin's own apiVersion ignores never starts to count; jobs come only in a block.
+  // The same for `homeSections`.
   if (base.apiVersion < contract.kinoJobs.apiVersion) delete merged.jobs;
+  if (base.apiVersion < contract.homeSections.apiVersion) delete merged.homeSections;
   let current = { ...base, enhancementsApplied: [] };
   for (const [key, block] of numbered) {
     // Dropped, never refused: an older Kino installed the plugin, and the app's store re-reads it after a Kino update.
@@ -725,6 +727,7 @@ function enhance(json, key, block, current, opts, exports) {
   if (has(block, "openFrom")) candidate.openFrom = block.openFrom;
   if (has(block, "setup")) candidate.setup = block.setup;
   if (has(block, "devices")) candidate.devices = block.devices;
+  if (has(block, "homeSections")) candidate.homeSections = block.homeSections;
   candidate.apiVersion = key;
   const r = validateManifestObject(candidate, opts);
   if (!r.ok) return `${r.field}: ${r.message}`;
@@ -756,6 +759,8 @@ function enhance(json, key, block, current, opts, exports) {
     openFromRoutes: has(block, "openFrom") ? r.manifest.openFromRoutes : current.openFromRoutes,
     setup: has(block, "setup") ? r.manifest.setup : current.setup,
     devices: has(block, "devices") ? r.manifest.devices : current.devices,
+    // The capability and its list need each other, as `jobs` and `schedule` do.
+    homeSections: r.manifest.homeSections || [],
     enhancementsApplied: [...current.enhancementsApplied, key],
   };
   // Task 18 (G13): the apiVersion the settings list was read at (the block's key when it carried one); kept out of the manifest's
@@ -1355,6 +1360,13 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
     const field = co.forbiddenFields.find((f) => playback[f] === true);
     if (field !== undefined) return bad("catalogOnly", co.forbidsMessage.replace("{name}", field));
   }
+  // apiVersion 44, `homeSections` (PluginHomeSections.parse): the list and the capability need each other; ignored below it.
+  let homeSections = [];
+  if (o.apiVersion >= contract.homeSections.apiVersion) {
+    const parsed = parseHomeSections(o.homeSections, caps);
+    if (parsed.message) return bad(has(o, "homeSections") ? "homeSections" : "capabilities", parsed.message);
+    homeSections = parsed.sections;
+  }
   // Below apiVersion 9 the English keys are unknown: dropped here, so nothing downstream (the form, englishCoverage) sees them.
   const settingsOut = o.apiVersion >= contract.settings.english.apiVersion ? o.settings || [] : withoutEnglish(o.settings || []);
   // "resolveAhead" (additive: valid at every apiVersion), read last as the app reads it: a hint, so what it drops never refuses
@@ -1376,6 +1388,8 @@ function validateManifestObject(o, { knownPermissions = contract.permissions } =
   if (!signed) delete out.signature;
   // apiVersion 42: the parsed `devices` (Kino's order), null = every platform; an ignored one (below 42) is null too.
   out.devices = devices;
+  // apiVersion 44: the parsed `homeSections`; none below it.
+  if (o.apiVersion >= contract.homeSections.apiVersion) out.homeSections = homeSections; else delete out.homeSections;
   return { ok: true, manifest: out };
 }
 
@@ -1532,6 +1546,14 @@ function parseStoreBlock(raw) {
 /** What a job label never keeps (PluginJobs.LABEL_SCRUB): control characters, zero-width and bidirectional marks. */
 const JOB_LABEL_SCRUB = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
+/** PluginJobs.label (a home section's title too): absent = "", else 1 to [max] characters once scrubbed and trimmed, or null (refused). */
+function shortLabel(v, max) {
+  if (v === undefined || v === null) return "";
+  if (typeof v !== "string") return null;
+  const s = v.replace(JOB_LABEL_SCRUB, "").trim();
+  return s.length > 0 && s.length <= max ? s : null;
+}
+
 /**
  * The manifest's `jobs` as the app's PluginJobs.parse reads it: `{ jobs }` (each `{ id, label, labelEn, everyMin, everyOptions }`,
  * labels scrubbed, options sorted, runOn "any" or "preferPhone", perProfile true or false) or `{ message }` (contract.kinoJobs.manifest). Other keys of a job
@@ -1545,12 +1567,7 @@ export function parseJobs(raw, caps, settings = [], apiVersion = contract.apiVer
   if (!declared) return { message: M.jobsNeedsCapability };
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > M.maxJobs) return { message: M.jobsBad };
   const idPattern = new RegExp(M.idPattern);
-  const label = (v) => {
-    if (v === undefined || v === null) return "";
-    if (typeof v !== "string") return null;
-    const s = v.replace(JOB_LABEL_SCRUB, "").trim();
-    return s.length > 0 && s.length <= M.labelMaxChars ? s : null;
-  };
+  const label = (v) => shortLabel(v, M.labelMaxChars);
   const minutes = (v) => (typeof v === "number" && Number.isInteger(v) && v >= M.minEveryMin && v <= M.maxEveryMin ? v : null);
   const out = [];
   for (const j of raw) {
@@ -1591,6 +1608,51 @@ export function parseJobs(raw, caps, settings = [], apiVersion = contract.apiVer
     out.push({ id: j.id, label: es, labelEn: en, everyMin: every, everyOptions: options.sort((a, b) => a - b), runOn, enabledBy, perProfile });
   }
   return { jobs: out };
+}
+
+/**
+ * The manifest's `homeSections` as the app's PluginHomeSections.parse reads it: `{ sections, leftOut }` (each section
+ * `{ id, title, titleEn, icon, tabs, cover, header, ownTheme }`; leftOut, the lines Kino logs for what it ignores without
+ * refusing the plugin) or `{ message }` (contract.homeSections.manifest). A section's unknown keys are ignored. Shared cases:
+ * test/home-section-cases.json (run by the app too).
+ */
+export function parseHomeSections(raw, caps) {
+  const H = contract.homeSections;
+  const M = H.manifest;
+  const declared = caps.includes(H.capability);
+  if (raw === undefined || raw === null) return declared ? { message: M.needsSections } : { sections: [], leftOut: [] };
+  if (!declared) return { message: M.needsCapability };
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > H.limits.maxPerPlugin) return { message: M.badList };
+  const idPattern = new RegExp(M.idPattern);
+  const absent = (v) => v === undefined || v === null;
+  const [section, cover] = M.kinds;
+  const sections = [];
+  const ids = new Set();
+  const leftOut = [];
+  for (const s of raw) {
+    if (s === null || typeof s !== "object" || Array.isArray(s)) return { message: M.badList };
+    if (typeof s.id !== "string" || !idPattern.test(s.id)) return { message: M.badId };
+    if (ids.has(s.id)) return { message: M.duplicateId };
+    ids.add(s.id);
+    const title = shortLabel(s.title, M.titleMaxChars);
+    const titleEn = shortLabel(s.titleEn, M.titleMaxChars);
+    if (!title || titleEn === null) return { message: M.badTitle };
+    if (!absent(s.kind) && s.kind !== section && s.kind !== cover) return { message: M.badKind };
+    if (!absent(s.header) && typeof s.header !== "boolean") return { message: M.badHeader };
+    if (!absent(s.theme) && !M.themes.includes(s.theme)) return { message: M.badTheme };
+    if (!Array.isArray(s.tabs) || !s.tabs.length || s.tabs.some((t) => typeof t !== "string")) return { message: M.badTabs };
+    const tabs = [...new Set(s.tabs)];
+    const known = tabs.filter((t) => M.tabs.includes(t));
+    const unknown = tabs.filter((t) => !M.tabs.includes(t));
+    const say = (line) => leftOut.push(line.replace("{id}", s.id).replace("{tabs}", () => unknown.map(shownKey).join(", ")));
+    if (unknown.length) say(known.length ? M.leftOut.unknownTabs : M.leftOut.noKnownTab);
+    if (!known.length) continue;
+    const iconKnown = contract.manifest.panel.icons.includes(s.icon);
+    if (!absent(s.icon) && !iconKnown) say(M.leftOut.unknownIcon);
+    const isCover = s.kind === cover;
+    sections.push({ id: s.id, title, titleEn, icon: iconKnown ? s.icon : "", tabs: known, cover: isCover, header: !isCover && s.header !== false, ownTheme: !absent(s.theme) });
+  }
+  return { sections, leftOut };
 }
 
 /**
@@ -1937,6 +1999,7 @@ export function imageVerdict(raw, servers = []) {
   const v = typeof raw === "string" ? raw.trim() : "";
   if (!v) return { url: "", why: "empty" };
   if (v.length > o().maxImageUrlChars) return { url: "", why: `longer than ${o().maxImageUrlChars} characters` };
+  if (v.includes(o().meta.many.widthMark)) return { url: "", why: `${o().meta.many.widthMark} is only for the poster and the backdrop of ${o().meta.many.export}` };
   // OkHttp's toHttpUrlOrNull: an absolute http(s) URL with a host. Its host is the one written: OkHttp does not read
   // "010.1.1.1" or "0x7f.1" as IPv4 like WHATWG's URL does, so the rules below look at the host as written.
   let u;
@@ -1961,6 +2024,19 @@ export function imageVerdict(raw, servers = []) {
 
 function image(v, servers) {
   return imageVerdict(typeof v === "string" ? v : "", servers).url;
+}
+
+/**
+ * The app's PluginOutput.sizedImageUrl: [imageVerdict] for a picture that may leave its width to Kino (contract.output.meta.many), judged
+ * as it will be asked for. The `url` kept has its mark.
+ */
+export function sizedImageVerdict(raw, servers = []) {
+  const v = typeof raw === "string" ? raw.trim() : "";
+  const { widthMark, unknownWidth } = o().meta.many;
+  if (!v.includes(widthMark)) return imageVerdict(v, servers);
+  if (v.replace(/^.*?:\/\//, "").split("/")[0].includes(widthMark)) return { url: "", why: `${widthMark} in the server's name` };
+  const r = imageVerdict(v.replaceAll(widthMark, String(unknownWidth)), servers);
+  return r.url ? { url: v, why: `${r.why}; Kino puts the width` } : r;
 }
 
 /** imageSource (apiVersion 13): whether this manifest's answers may carry image references (the app's EffectiveHosts.imagePlugin). */
@@ -2447,6 +2523,37 @@ function homeWidgetAnswer(value, drop, manifest) {
   });
   if (!items.length) drop("widget: no item holds");
   return { title, items };
+}
+
+/**
+ * What the app keeps of a `trailer` answer (PluginOutput.trailer): the sources on the plugin's own hosts, at most maxSources, and the
+ * optional fields that hold; null, no trailer, when no source is left.
+ */
+function trailerAnswer(value, { manifest, servers }, drop) {
+  if (value === null) return null;
+  if (!Array.isArray(value.sources)) { drop('trailer: no "sources" list'); return null; }
+  const T = o().trailer;
+  const check = urlChecker(manifest, servers);
+  const sources = [];
+  for (const [i, s] of value.sources.entries()) {
+    if (sources.length >= T.maxSources) { drop(`trailer: sources beyond ${T.maxSources} dropped`); break; }
+    const url = typeof s?.url === "string" ? s.url.trim() : "";
+    try { check(url, "the video"); } catch (e) { drop(`trailer: source #${i} dropped: ${e.message}`); continue; }
+    const mime = typeof s.mime === "string" ? s.mime.trim().toLowerCase() : "";
+    const hls = mime === "" ? new URL(url).pathname.toLowerCase().endsWith(".m3u8") : o().signing.hlsMimes.includes(mime);
+    const height = typeof s.height === "number" ? Math.trunc(s.height) : 0;
+    sources.push({ url, mime: hls ? "application/x-mpegURL" : "video/mp4", ...(height > 0 ? { height } : {}) });
+  }
+  if (!sources.length) return null;
+  const out = { sources, headers: headersOf(value.headers) };
+  const thumbnail = image(value.thumbnail, servers);
+  if (thumbnail) out.thumbnail = thumbnail;
+  for (const k of ["durationMs", "expiresInSeconds"]) if (typeof value[k] === "number" && value[k] >= 0) out[k] = Math.trunc(value[k]);
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  if (title) out.title = title;
+  const from = lineOf(value, "from", T.fromMaxChars, "trailer: from", drop);
+  if (from) out.from = from;
+  return out;
 }
 
 function episodes(value, drop, servers, imageRefs = false) {
@@ -3101,13 +3208,18 @@ function lazyRefOf(ref) {
 
 /** An optional `label` (PluginOutput.labelOf): trimmed, at most maxChars, no control characters; anything else dropped with a note. */
 function labelOf(obj, what, drop) {
-  if (!("label" in obj) || obj.label === null || obj.label === undefined) return "";
-  const label = typeof obj.label === "string" ? obj.label.trim() : null;
-  if (label === null || label.length > o().streamLabels.maxChars || CONTROL.test(label)) {
-    drop(`${what} dropped (a string of at most ${o().streamLabels.maxChars} characters, no control characters)`);
+  return lineOf(obj, "label", o().streamLabels.maxChars, what, drop);
+}
+
+/** An optional line shown to the person (PluginOutput.lineOf): `labelOf`'s rule for `obj[key]`, with `max` characters. */
+function lineOf(obj, key, max, what, drop) {
+  if (obj[key] === null || obj[key] === undefined) return "";
+  const line = typeof obj[key] === "string" ? obj[key].trim() : null;
+  if (line === null || line.length > max || CONTROL.test(line)) {
+    drop(`${what} dropped (a string of at most ${max} characters, no control characters)`);
     return "";
   }
-  return label;
+  return line;
 }
 
 /**
@@ -3505,9 +3617,9 @@ const short = (v, max = 60) => { const s = JSON.stringify(v) ?? String(v); retur
  * `{ value, drops, fields, noAnswer }`. `value` is the TitleMeta Kino builds (blanks are "not known"), or null when
  * the app treats the answer as none (`noAnswer` says why). `fields`: one `{ field, status, detail, items? }` per known
  * field and per unknown one, `status` one of kept, cut, partly kept, dropped, absent, ignored. `drops` are the
- * one-line reasons, for the kit's `[dropped by Kino]` lines.
+ * one-line reasons, for the kit's `[dropped by Kino]` lines. [art]: the rule for the poster and the backdrop.
  */
-export function metaAnswer(value, servers = []) {
+export function metaAnswer(value, servers = [], art = imageVerdict) {
   const m = metaRules();
   const fields = [];
   const drops = [];
@@ -3531,14 +3643,14 @@ export function metaAnswer(value, servers = []) {
     return t.value;
   };
   /** TitleMetaOutput's image(): the value read whole as text, then PluginOutput.imageUrl (which drops one past maxImageUrlChars). */
-  const imageOf = (obj, k) => {
+  const imageOf = (obj, k, verdict = imageVerdict) => {
     const t = metaText(obj[k], Number.MAX_SAFE_INTEGER);
-    const r = imageVerdict(t.value, servers);
+    const r = verdict(t.value, servers);
     return { ...r, kind: t.kind };
   };
-  const imageField = (k, extra = "") => {
+  const imageField = (k, extra = "", verdict = imageVerdict) => {
     if (absent(k)) { note(k, "absent", "not given"); return ""; }
-    const r = imageOf(value, k);
+    const r = imageOf(value, k, verdict);
     if (r.kind !== "string" && r.kind !== "number") { note(k, "dropped", `${aKind(r.kind)}, not a URL`); return ""; }
     if (!r.url) { note(k, "dropped", r.why); return ""; }
     note(k, "kept", `${r.url} (${r.why})${extra}`);
@@ -3546,9 +3658,9 @@ export function metaAnswer(value, servers = []) {
   };
 
   const title = textField("title", o().maxTitleChars, "; the page keeps the source's own title, this one is not shown");
-  const overview = textField("overview", o().maxTextChars, "; shown as the synopsis when TMDB and AniList have none (HTML tags stripped)");
-  const poster = imageField("poster", "; used when the page has no poster");
-  const backdrop = imageField("backdrop", "; used when the page has no background");
+  const overview = textField("overview", o().maxTextChars, "; the synopsis when the title's own plugin has none (HTML tags stripped)");
+  const poster = imageField("poster", "; used when the title's own plugin has none", art);
+  const backdrop = imageField("backdrop", "; used when the title's own plugin has none (a landscape picture)", art);
 
   let year = "";
   if (absent("year")) note("year", "absent", "not given");
@@ -3679,6 +3791,29 @@ export function metaAnswer(value, servers = []) {
     return { value: null, drops, fields, noAnswer: alone.length ? `only ${alone.join(" and ")} survived, and alone they are no answer (Kino needs one of ${m.answerFields.join(", ")})` : "nothing Kino can use survived: no answer" };
   }
   return { value: kept, drops, fields, noAnswer: null };
+}
+
+/**
+ * What the app keeps of a `metaMany` answer about [count] titles (TitleMetaOutput.parseMany): `{ value, drops }`, `value` with a TitleMeta, or
+ * null, for each title. Throws on anything but a list of that length, which the app counts as a failure.
+ */
+export function metaManyAnswer(value, count, servers = []) {
+  const many = metaRules().many;
+  if (!Array.isArray(value) || value.length !== count) {
+    const got = Array.isArray(value) ? `a list of ${value.length}` : value === null ? "null" : aKind(typeof value);
+    throw new Error(`${many.export} must answer a list of ${count}, an entry for each title in their order (got ${got}): Kino reads none of it and counts a failure`);
+  }
+  const drops = [];
+  const kept = value.map((entry, i) => {
+    const read = entry !== null && typeof entry === "object" && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).filter(([k]) => !many.notRead.includes(k))) : null;
+    const r = metaAnswer(read, servers, sizedImageVerdict);
+    r.drops.forEach((d) => drops.push(d.replace(/^meta: /, `${many.export}: #${i} `)));
+    if (read === null && entry !== null) drops.push(`${many.export}: #${i} is not an object`);
+    return r.value;
+  });
+  for (const k of many.notRead) if (value.some((e) => e && e[k] !== undefined)) drops.push(`${many.export}: ${k} is not read here (Kino asks meta for it): leave it out`);
+  return { value: kept, drops };
 }
 
 /**
@@ -3981,7 +4116,7 @@ export function checkSyncAnswer(fn, value, manifest) {
   throw new Error(`not a sync export: ${fn}`);
 }
 
-export function checkOutput(fn, value, manifest, servers = [], { liveChannel = false, alternative = false, migrateInput = null, segmentsQuery = null } = {}) {
+export function checkOutput(fn, value, manifest, servers = [], { liveChannel = false, alternative = false, migrateInput = null, segmentsQuery = null, titles = 0 } = {}) {
   const drops = [];
   const drop = (m) => { drops.push(m); };
   const ctx = {
@@ -4015,6 +4150,8 @@ export function checkOutput(fn, value, manifest, servers = [], { liveChannel = f
     case contract.kinoQueue.exports.upNext: return { value: upNextAnswer(parsed, drop, servers, ctx.imageRefs), drops };
     // apiVersion 35, additive: what the app keeps of a widget() answer (PluginHomeWidget.parse).
     case contract.kinoHomeWidget.export: return { value: homeWidgetAnswer(parsed, drop, manifest), drops };
+    // apiVersion 40's trailer: what the app keeps of the answer (PluginOutput.trailer), null for none.
+    case contract.output.trailer.export: return { value: trailerAnswer(parsed, { manifest, servers }, drop), drops };
     // imageSource (apiVersion 13): what the app keeps of an image answer, or the reason it shows the placeholder.
     case "image": return { value: imageAnswer(parsed), drops };
     // Widevine is the `drm` capability (apiVersion 2 by the manifest rules): without it every DRM-shaped key refuses the stream.
@@ -4057,6 +4194,8 @@ export function checkOutput(fn, value, manifest, servers = [], { liveChannel = f
       const r = metaAnswer(parsed, servers);
       return { value: r.value, drops: r.drops, fields: r.fields, noAnswer: r.noAnswer };
     }
+    // Kino 1.2.0: the same about [titles] titles in one call.
+    case metaRules().many.export: return metaManyAnswer(parsed, titles, servers);
     // apiVersion 10's playlists: a loose shape check, like liveCategories's own array-of-objects check.
     case "playlists": {
       if (!Array.isArray(parsed)) { drop("playlists: the answer is not a JSON array"); return { value: [], drops }; }

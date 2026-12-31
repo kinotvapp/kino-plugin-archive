@@ -25,6 +25,7 @@ app enforces; [`kino.d.ts`](kino.d.ts) types every node (`KinoScreenNode`). To s
 | [Data and behavior](#data) | [State](#state) · [Inputs](#inputs) · [Events](#events) · [Answers](#answer) · [Timers](#every) · [Per-size values](#responsive) · [Flutter-style names](#aliases) · [Style](#style) · [Common properties](#common-properties) · [Box and text properties](#box-props) · [Drawing](#drawing) · [Animations](#animate) · [Tokens](#tokens) · [Limits](#limits) |
 | [Player panel](#panel) | [Legacy and screen mode](#panel-screen-mode) · [Contributed tabs](#panel-tab) · [Pinned panel](#pinned-panel) · [Layout fill: a chat tab](#layout-fill-a-chat-tab) |
 | [Player slot](#player-slot) | [The four elements](#player-slot) |
+| [Home sections](#home-sections) | [What changes from a screen](#home-sections) |
 | [Recipes](#recipes) | [News card grid](#recipe-news-grid) · [Settings form with validation](#recipe-settings-form) · [Confirmation pop-up](#recipe-confirm) · [Tabs with chips](#recipe-tabs-chips) · [Button matrix](#recipe-matrix) · [App bar, tabs and a floating button](#recipe-scaffold) · [Tabs in the app bar](#recipe-app-bar-tabs) · [A search view that Back closes first](#recipe-search-back) · [A reader](#recipe-reader) · [A carousel](#recipe-carousel) · [A card in Kino's Home that opens your screen](#recipe-home-opens-screen) · [Search inside the field](#recipe-search-field) · [Filters in a bottom sheet](#recipe-filter-sheet) |
 | [Screenshots](#screenshots) | How the pictures on this page are captured |
 
@@ -3878,8 +3879,8 @@ until it fits, never below its size at a scale of 1; if it does not fit even the
 
 `size` works only with `font`; with a `font` and no `size`, the size of `style` stays. The file is drawn at its own weight (`bold`
 does not thicken it). If the file is missing, refused or unreadable, the text is drawn in Kino's letter at the size of `style`, so
-`style` should still make sense. The light experience draws your font too (it drops only an app theme's). Player panels and shared
-images always use Kino's letter. Feature-detect with `caps.includes("fonts")`.
+`style` should still make sense. The light experience draws your font too (it drops only an app theme's). Player panels, Home
+sections and shared images always use Kino's letter. Feature-detect with `caps.includes("fonts")`.
 
 A font may weigh at most 300,000 bytes: trim it to the letters you need, for example with `pyftsubset` from
 [fonttools](https://github.com/fonttools/fonttools):
@@ -4139,6 +4140,34 @@ channels, the press answer).
 
 Elements keep the order you declared, `overlay` ones to the left of `fixed` ones, so a fixed element never moves when the overlay
 ones come and go. Left and Right on the remote walk the buttons; there is no focus `ring` or `key` to set.
+
+<a id="home-sections"></a>
+## Home sections
+
+A section or a cover of the phone's Home (apiVersion 44, capability `homeSections`, Kino 1.2.0 or later, not released yet) is a tree of these same nodes,
+answered by `homeSection` as `{ root, ttlMinutes }`. The guide's
+[Home sections and covers](README.md#home-sections-and-covers-homesections-apiversion-44) has the manifest, a whole plugin, what
+the call gets and every limit. What changes from a screen:
+
+- It is one piece of a page that already scrolls, so it is as tall as what it holds, up to Kino's limit: what scrolls down in a
+  screen (a [scroll](#scroll), a [ListView](#list-view), a [titleGrid](#title-grid)) is drawn whole here.
+- `video`, [`settings`](#settings), [TextField](#text-field), declared [pop-ups](#popup), [Scaffold](#scaffold) and
+  [FloatingActionButton](#floating-action-button) are dropped, logged, and a [NumberStepper](#number-stepper) keeps only its
+  buttons. A root's [`every`](#every), `lifecycle` and `layout` are not read.
+- A tap that is a [`go`](#navigation) or a `ui` operation never wakes your plugin; an event runs `homeSectionEvent`.
+
+```json
+{ "type": "Column", "gap": 8, "children": [
+  { "type": "Row", "gap": 12, "crossAxisAlignment": "center", "onTap": { "go": { "titleByIds": { "tmdb": 10378, "kind": "movie", "title": "Big Buck Bunny" } } }, "children": [
+    { "type": "Text", "text": "1", "style": "h1", "color": "primary" },
+    { "type": "Image", "url": "https://peach.blender.org/wp-content/uploads/title_anouncement.jpg", "width": 120, "aspect": "16:9", "radius": "small", "alt": "Big Buck Bunny" },
+    { "type": "Column", "flex": 1, "gap": 4, "children": [
+      { "type": "Text", "text": "Big Buck Bunny", "style": "h4", "maxLines": 2 },
+      { "type": "Text", "text": "Animación · 2008", "textEn": "Animation · 2008", "style": "caption", "color": "muted" }
+    ] }
+  ] }
+] }
+```
 
 <a id="recipes"></a>
 ## Recipes

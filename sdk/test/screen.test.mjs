@@ -10,7 +10,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { contract, requiredExports, validateManifest } from "../contract.mjs";
 import { createKino } from "../kino-shim.mjs";
-import { answerFields, checkPanelScreen, checkPanelScreenAnswer, isPanelScreen, panelAnswerFields, checkScreenAnswer, checkScreenForm, checkScreenTimers, checkScreenTree, childNodes, countNodes, countTitles, keepsAddresses, matchesPattern, printScreenTree, titleItems, fakeScreenContext, fakeScreenEvent, resolveResponsive, stepperNormalize, stepperText, unsafePattern } from "../screen.mjs";
+import { answerFields, checkHomeSection, checkPanelScreen, checkPanelScreenAnswer, isPanelScreen, panelAnswerFields, checkScreenAnswer, checkScreenForm, checkScreenTimers, checkScreenTree, childNodes, countNodes, countTitles, keepsAddresses, matchesPattern, printScreenTree, titleItems, fakeScreenContext, fakeScreenEvent, resolveResponsive, stepperNormalize, stepperText, unsafePattern } from "../screen.mjs";
 import { validate } from "../validate.mjs";
 import { SCREEN_EVENT_TRIGGERS, screenEventIsPress } from "../run.mjs";
 
@@ -527,6 +527,24 @@ test("screen-cases.json: the kit gives the app's verdicts and log lines", () => 
       }
       assert.deepEqual(lines, dropped, c.name);
       assert.equal(lines.length, summary.dropped, c.name);
+    } else if (c.kind === "homeSection") {
+      // apiVersion 44: a `homeSection` answer: whether something shows, its tree under a section's limits and how long it is good.
+      const r = checkHomeSection(input, lang, { allowSeries: c.allowSeries !== false, imageRefs: !!c.imagePlugin });
+      const root = r.section?.root ?? null;
+      const all = (n) => [n, ...childNodes(n).flatMap(all)];
+      const nodes = root ? all(root) : [];
+      assert.equal(r.section !== null, summary.shown, c.name);
+      assert.equal(root ? root.type : null, summary.root, c.name);
+      assert.equal(nodes.length, summary.nodes, c.name);
+      assert.equal(r.section?.ttlMinutes ?? null, summary.ttlMinutes, c.name);
+      if (summary.titles !== undefined) assert.equal(countTitles(root), summary.titles, c.name);
+      // The pictures the tree names itself (never a title's poster), and the nodes that keep their animate.
+      if (summary.pictures !== undefined) assert.equal(nodes.flatMap((n) => (n.type === "image" ? [n.url] : n.type === "heroCard" ? [n.image, n.logo] : n.type === "avatar" ? [n.image] : [])).filter(Boolean).length, summary.pictures, c.name);
+      if (summary.animated !== undefined) assert.equal(nodes.filter((n) => n.style.animate !== null).length, summary.animated, c.name);
+      // The carousels that still tell the plugin each turn.
+      if (summary.turns !== undefined) assert.equal(nodes.filter((n) => n.type === "pageView" && n.onPageChanged !== null).length, summary.turns, c.name);
+      assert.deepEqual(r.dropped, dropped, c.name);
+      assert.equal(r.dropped.length, summary.dropped, c.name);
     } else if (c.kind === "panelAnswer") {
       const r = checkPanelScreenAnswer(input, lang);
       assert.equal(r.answer !== null, summary.answer, c.name);

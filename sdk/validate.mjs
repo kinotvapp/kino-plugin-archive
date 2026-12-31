@@ -21,7 +21,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkOutput, checkSettingsOutput, contract, englishCoverage, fetchAnyHost, isScreenOnlyConsumer, isStandaloneSet, kb, maskSetPasswords, prepareNote, prepareWarnings, resolveAheadOf, statusHide, requiredExports, validateManifest, validateManifestWithoutEnhancements } from "./contract.mjs";
+import { checkOutput, checkSettingsOutput, contract, englishCoverage, fetchAnyHost, isScreenOnlyConsumer, isStandaloneSet, kb, maskSetPasswords, parseHomeSections, prepareNote, prepareWarnings, resolveAheadOf, statusHide, requiredExports, validateManifest, validateManifestWithoutEnhancements } from "./contract.mjs";
 import { resolvePalette } from "./palette.mjs";
 import { protocolBlocks, protocolWarnings } from "./protocol.mjs";
 import { resolveAppTheme } from "./appthemes.mjs";
@@ -29,7 +29,7 @@ import { decodeCipherKey } from "./seal.mjs";
 import { createKino, signingLane } from "./kino-shim.mjs";
 import { kitPanelPress } from "./kit-call.mjs";
 import { loadPlugin, missingGlobalLines, scanMissingGlobals } from "./sandbox.mjs";
-import { call, callMeta, callPanel, markLiveSearch, metaQueryForItem, panelRequest, parseArgs, resolveFirstLiveRef, signExportProblem, unmarkedSearchNote } from "./run.mjs";
+import { call, callMeta, callPanel, markLiveSearch, metaManyArg, metaManyLine, metaQueryForItem, panelRequest, parseArgs, resolveFirstLiveRef, signExportProblem, unmarkedSearchNote } from "./run.mjs";
 import { loadPlaylist } from "./live-playlist.mjs";
 import { checkPanelOutput, langOf, PANEL_EXTRA_ICONS, PANEL_ICONS, PANEL_ICON_DEFAULT, panelIconKnown, panelIconProblem, settingsLayout } from "./panel.mjs";
 import { parseSlotFrame, slotActionRequest, slotContext } from "./slot.mjs";
@@ -352,6 +352,28 @@ export function trailerByIdsWarnings(raw, m) {
 export function trailerByIdsNote() {
   const T = contract.manifest.trailerByIds;
   return `trailerByIds: Kino ${contract.additiveFromApp["manifest.trailerByIds"]} or later also calls trailer({ type, ids }) for a title another plugin listed, when the person asks for its trailer and its own plugin has none; ids holds only the ids you list, answer null for a title you do not know, and all the plugins asked share ${T.totalMs / 1000} s. For your own titles it is trailer(ref), as always. An older Kino ignores the field`;
+}
+
+/**
+ * What Kino leaves out of the `homeSections` in effect (the newest enhancement's that carries them, else the manifest's own): it only
+ * logs it, so it is a warning here, like a list the plugin's own apiVersion ignores. [raw] is the manifest as written, [m] as
+ * validateManifest read it.
+ */
+export function homeSectionsWarnings(raw, m) {
+  const H = contract.homeSections, field = H.manifest.field;
+  if (m.capabilities.includes(H.capability)) {
+    const block = [...m.enhancementsApplied].reverse().find((k) => raw.enhancements[String(k)][field] !== undefined);
+    return parseHomeSections(block === undefined ? raw[field] : raw.enhancements[String(block)][field], m.capabilities).leftOut;
+  }
+  if (raw[field] === undefined) return [];
+  return [`"${field}" needs apiVersion ${H.apiVersion} (Kino ${H.fromApp}): at apiVersion ${m.apiVersion} Kino ignores it. Put it in "enhancements": { "${H.apiVersion}": { "capabilities": ["${H.capability}"], "${field}": [ … ] } } or raise apiVersion`];
+}
+
+/** What `homeSections` means for the author: who puts them in the Home, what the call gets and how to see one. */
+export function homeSectionsNote(m) {
+  const H = contract.homeSections, [first] = m.homeSections;
+  const names = m.homeSections.map((s) => (s.cover ? `${s.id} (a cover)` : s.id)).join(", ");
+  return `homeSections: the phone's Home offers ${names} in its editor, in the tabs each one names, and shows none until the person adds it. ${H.exports.render}({ ${H.requestFields.join(", ")} }) answers { ${H.answerFields.join(", ")} } or null within ${H.limits.callTimeoutMs / 1000} s and is told nothing of the person. An older Kino ignores them. Try it: node sdk/run.mjs <this folder> ${H.exports.render} ${first.id} --tab ${first.tabs[0]}`;
 }
 
 /** The tracking consent line for [hosts], as the app's Tracking.consentLine builds it (`.invalid` placeholders left out). */
@@ -725,6 +747,8 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   // "trailerByIds": like resolveAhead, what the app leaves out is said loudly and what counts is explained.
   warnings.push(...trailerByIdsWarnings(rawManifest, m));
   if (m.trailerByIds.length && m.capabilities.includes(contract.manifest.trailerByIds.requires)) notes.push(trailerByIdsNote());
+  warnings.push(...homeSectionsWarnings(rawManifest, m));
+  if (m.homeSections?.length) notes.push(homeSectionsNote(m));
   if (m.browser) {
     notes.push(m.browserPages
       ? "kino.browser.capture and kino.browser.page only work in the app (a hidden WebView); here they answer browser_unavailable, so test on a device. Kino never solves captchas: a page that asks to confirm a human is there answers blocked"
@@ -1002,6 +1026,8 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
         }
       }
     }
+    const homeEvent = contract.homeSections.exports.event;
+    if (m.homeSections?.length && typeof plugin[homeEvent] !== "function") notes.push(`the plugin doesn't export ${homeEvent}: right while every tap of its Home sections is a go or a ui; an event there does nothing`);
     // The player panel (`--run panel <ref> [tab]`): either format, read as the app reads it (Task 8i: a screen-format result's
     // tree with the panel's limits, any other result as the legacy panel).
     if ((run === contract.playerSlot.exports.slot || run === contract.playerSlot.exports.action) && !problems.length) {
@@ -1034,11 +1060,12 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
       const runnable = new Set([...m.capabilities, ...contract.capabilities.anyPluginExports, ...m.capabilities.flatMap((c) => [...(contract.capabilities.exports[c] || []), ...(contract.capabilities.optionalExports[c] || [])])]);
       if (!runnable.has(run)) problems.push(`"${run}" isn't in the manifest's capabilities`);
       else {
-        const checkedOut = checkOutput(run, await call(plugin, run, args), m, servers, { migrateInput: run === "migrate" ? JSON.parse(args[0] || "null") : null });
+        const checkedOut = checkOutput(run, await call(plugin, run, args), m, servers, { migrateInput: run === "migrate" ? JSON.parse(args[0] || "null") : null, titles: run === contract.output.meta.many.export ? metaManyArg(args).titles.length : 0 });
         output = checkedOut.value;
         drops.push(...checkedOut.drops);
         // meta's null (or an answer with nothing usable) is "not a title I know": no failure, the page keeps TMDB's.
         if (run === "meta") notes.push(output === null ? `meta: no answer (${checkedOut.noAnswer})` : `meta: Kino keeps ${keptMetaFields(output).join(", ")}`);
+        if (run === contract.output.meta.many.export) notes.push(metaManyLine(output));
         // A listed title's info page asks the meta plugins about it by its ids: ask this one about the first such title.
         if (["search", "browse", "home"].includes(run) && m.capabilities.includes("meta") && typeof plugin.meta === "function") {
           const r = await metaForFirstTitle(plugin, output, m, servers);

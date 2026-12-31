@@ -1,4 +1,4 @@
-// TypeScript declarations for Kino plugins (apiVersion 1 to 44; 44 adds the aiProvider capability (a plugin that can be Kino's AI: the aiAnswer export) and the drawing properties of plugin screens (hex and gradient colours, `polygon`, `rotate`, `italic`; `caps.includes("drawing")`) and the manifest's `screen.fonts` (`caps.includes("fonts")`; all of 44 needs Kino 1.2.0 or later, not released yet); 43 adds `layout` to the storeSync answer (a store lays its entries out in tabs of sections); 42 adds the manifest's `devices` (the platforms a plugin appears on: phone, tv, desktop; manifest-only; Kino 1.1.0); 41 adds `screen.web` (a local HTML page the screen runs offline, with its own page-side `kino` declared in namespace KinoWebPage, and `kino.web` plus the `web_<name>` exports for the plugin's script; Kino 1.1.0); 40 adds the `trailer` capability (a trailer for the title's page; Kino 1.0.0); 39 adds the `codec` capability and manifest block (a companion codec app and the MIME types it decodes); 38 adds `slot.surfaces`, `surface` in the slot context and `play` in a slot press's answer (the player slot on the phone's players, and a press that plays a title of yours); 37 adds kino.theme.applyFromUrl / applyFromImage (set an image as the person's Kino theme from a press, behind Kino's own sheet) and startAtMs on a live channel stream (Kino 0.9.96); 36 adds the video screen node; 35 adds the homeWidget capability (the widget export: a few titles for Kino's home-screen widget on the phone; Kino 0.9.94) and, additively (no plugin needs to declare 35; Kino 0.9.94), the screen context's insets and caps (the safe area in dp and what this Kino draws: "immersive", "focusDetails", "focusLogo"), the root Scaffold's immersive (no Kino bar, edge to edge, Kino's own floating Close), focusData and focusSlot (Kino swaps a screen's backdrop, title, subtitle and play button when D-pad focus moves, with no call to you; and its title's logo picture instead of the title text, `caps.includes("focusLogo")`), go.addShortcut (go: { addShortcut: true }: Android's launcher is asked to pin a shortcut to your own plugin on the phone's home screen, from the person's own tap), kino.plugins in a scheduled job (call, callAll and providers to the doors the plugin consumes, each one of the run's requests) and go.episode (go: { episode: { origin, ref, season, episode, id?, title?, adult? } }: one chapter of another plugin's series, from a screen tap or a bell notice, played in that plugin); 34 adds the resolver role (a consumes entry by role: "resolver" reaches whichever installed plugin opens the standard resolver door, and a Stream may hand over a video server's page as embed instead of a url); 33 adds go.applyImageTheme (a screen offers the person an image as their Kino theme, behind Kino's own confirmation sheet; Kino 0.9.93); 32 adds the queue capability (a music or podcast plugin keeps the person's play queue going: Kino asks its optional upNext export when the queue runs out, and it edits what comes next from the person's own presses; a plain consent line and a switch in Ajustes; only beside resolve); 31 adds plugin federation (a consumes entry by author, kino.plugins.callAll and kino.plugins.providers, and a screen card's origin: Kino opens and plays it in the plugin that found it); 30 adds the manifest's setup block (a setup step Kino runs and shows: the setupStatus and setupRun exports); 29 adds the relinkTelegram screen go (go: { relinkTelegram: true }: Kino's own "Reautenticar Telegram" screen, where the person re-validates this device with their Telegram account, for an identity plugin whose sign-in failed because this device has no Telegram validation; honoured on the person's own tap only); 28 adds the vault capability (kino.vault.get(): your plugin's own sealed secret from the Kino secrets vault; requires identity); 27 adds the clockLive stream field (KinoStream.clockLive: a clock-enumerated sliding-window live HLS feed Kino synthesizes itself on its local proxy, for live from an open CDN whose segment URLs are enumerable by a media clock; capability-free, live only); 26 adds to appThemes the painted surfaces, gloss, layout, assets, background image and font; 25 lets a stream's `subtitles` entry carry its own decrypted `text` (with `format`) instead of a `url` (Kino 0.9.86, provisional); 24 lets a stream's `drm` be a list of options and adds the `clearkey` type (Kino 0.9.85, provisional); 23 adds the playerSlot capability (up to three small elements in the top-right corner of the TV player: the playerSlot and playerSlotAction exports and the manifest's slot block); 22 adds the progress capability (kino.progress: how far along the person is in something that is not a video, kept by Kino and read back with `kino.progress.list`; Kino draws nothing from it, the plugin builds its own shelf); 21 adds the files capability (kino.files: files on the person's device, picked by the person, read by ranges and played through a kino-file: address); 20 adds the visualBrowser manifest key (kino.visualBrowser.open: a web window the person sees and drives, on the plugin's own hosts, to sign in or finish a step) and the plugin protocol (the manifest's provides and consumes blocks and kino.plugins.call: one plugin uses the doors another opens, through Kino); 19 adds the lyrics capability (the lyrics(query) export: a song's time-synced or plain lyrics for the music player's overlay); 18 adds the app themes (go.useTheme, go.setExperience, appThemes with price, experience and logo); 17 adds the stats operation of the library capability (kino.library.stats, a month's totals and top titles); 16 adds the coins capability (kino.coins: the person's Kino coins balance, and giving one coin for a post); 15 adds the identity capability (kino.identity.telegram: a per-plugin pseudonym of the person and the signed token that proves it), the notifications capability (kino.notifications: notices in the Home bell), library episodes (the latest season and episode of a watched series) and the pluginStore capability (the plugin is a source of plugins for Kino's store: storeSync, and storeList and storeSearch for a live store); 14 adds the screen capability (screen, screenEvent and the manifest's screen block: a full-screen canvas the plugin builds), library, playerPanelTab, playerControl, room (kino.room, a mailbox hosted on the person's device over the Internet), schedule (background jobs: the manifest's jobs and the job export) and the manifest's enhancements; 13 adds the socket capability (kino.ws, outbound WebSockets) and the byteSource capability (a stream whose bytes the plugin serves through its read export) and the storageLarge capability (a 16 MiB kino.storage for a plugin that keeps a catalog) and the catalog capability (kino.catalog, a searchable SQLite catalog of up to 100,000 items per plugin in a 64 MiB file) and the qrScan capability (kino.qr.scan, the phone's camera scanner for a QR code) and the settings form's qr setting (a QR whose text settingsStatus gives, refreshed every refreshMs) and the kino.crypto operations aesIge, modPow, gunzip, convert and aesIgeVerify and the imageSource capability (a poster, backdrop, still or hero image the plugin serves through its image export, KinoImageRef); 12 adds the syncProvider capability (syncPull, syncPush, syncStatus and the manifest's sync block); 11 adds the externalResolve capability (a stream's `external` hand-off to a resolver app, the manifest's externalResolver) and, from Kino 0.9.66, a stream's advisory `media` and its `portable` universal copy; 10 adds the playlists capability; 9 adds the player panel (panel, panelAction, playerEvent, the manifest's panel and settingsLayout), fetchHosts "any" for hand-written plugins, English setting texts and kino.meta by title; 8 adds the audio item kinds music and podcast; 7 adds tracking and segments; apiVersion 5 only adds the manifest's signature, 6 the plain-plugin SDK: typed and larger secrets, migrate, signed streams, the settings form, debug, telemetry, section, categories, theme and scopedSearch). Reference them from plugin.js
+// TypeScript declarations for Kino plugins (apiVersion 1 to 44; 44 adds the aiProvider capability (a plugin that can be Kino's AI: the aiAnswer export) and the drawing properties of plugin screens (hex and gradient colours, `polygon`, `rotate`, `italic`; `caps.includes("drawing")`) and the manifest's `screen.fonts` (`caps.includes("fonts")`; all of 44 needs Kino 1.2.0 or later, not released yet) and the homeSections capability (sections and covers of the phone's Home: the manifest's homeSections, the homeSection and homeSectionEvent exports; Kino 1.2.0); 43 adds `layout` to the storeSync answer (a store lays its entries out in tabs of sections); 42 adds the manifest's `devices` (the platforms a plugin appears on: phone, tv, desktop; manifest-only; Kino 1.1.0); 41 adds `screen.web` (a local HTML page the screen runs offline, with its own page-side `kino` declared in namespace KinoWebPage, and `kino.web` plus the `web_<name>` exports for the plugin's script; Kino 1.1.0); 40 adds the `trailer` capability (a trailer for the title's page; Kino 1.0.0); 39 adds the `codec` capability and manifest block (a companion codec app and the MIME types it decodes); 38 adds `slot.surfaces`, `surface` in the slot context and `play` in a slot press's answer (the player slot on the phone's players, and a press that plays a title of yours); 37 adds kino.theme.applyFromUrl / applyFromImage (set an image as the person's Kino theme from a press, behind Kino's own sheet) and startAtMs on a live channel stream (Kino 0.9.96); 36 adds the video screen node; 35 adds the homeWidget capability (the widget export: a few titles for Kino's home-screen widget on the phone; Kino 0.9.94) and, additively (no plugin needs to declare 35; Kino 0.9.94), the screen context's insets and caps (the safe area in dp and what this Kino draws: "immersive", "focusDetails", "focusLogo"), the root Scaffold's immersive (no Kino bar, edge to edge, Kino's own floating Close), focusData and focusSlot (Kino swaps a screen's backdrop, title, subtitle and play button when D-pad focus moves, with no call to you; and its title's logo picture instead of the title text, `caps.includes("focusLogo")`), go.addShortcut (go: { addShortcut: true }: Android's launcher is asked to pin a shortcut to your own plugin on the phone's home screen, from the person's own tap), kino.plugins in a scheduled job (call, callAll and providers to the doors the plugin consumes, each one of the run's requests) and go.episode (go: { episode: { origin, ref, season, episode, id?, title?, adult? } }: one chapter of another plugin's series, from a screen tap or a bell notice, played in that plugin); 34 adds the resolver role (a consumes entry by role: "resolver" reaches whichever installed plugin opens the standard resolver door, and a Stream may hand over a video server's page as embed instead of a url); 33 adds go.applyImageTheme (a screen offers the person an image as their Kino theme, behind Kino's own confirmation sheet; Kino 0.9.93); 32 adds the queue capability (a music or podcast plugin keeps the person's play queue going: Kino asks its optional upNext export when the queue runs out, and it edits what comes next from the person's own presses; a plain consent line and a switch in Ajustes; only beside resolve); 31 adds plugin federation (a consumes entry by author, kino.plugins.callAll and kino.plugins.providers, and a screen card's origin: Kino opens and plays it in the plugin that found it); 30 adds the manifest's setup block (a setup step Kino runs and shows: the setupStatus and setupRun exports); 29 adds the relinkTelegram screen go (go: { relinkTelegram: true }: Kino's own "Reautenticar Telegram" screen, where the person re-validates this device with their Telegram account, for an identity plugin whose sign-in failed because this device has no Telegram validation; honoured on the person's own tap only); 28 adds the vault capability (kino.vault.get(): your plugin's own sealed secret from the Kino secrets vault; requires identity); 27 adds the clockLive stream field (KinoStream.clockLive: a clock-enumerated sliding-window live HLS feed Kino synthesizes itself on its local proxy, for live from an open CDN whose segment URLs are enumerable by a media clock; capability-free, live only); 26 adds to appThemes the painted surfaces, gloss, layout, assets, background image and font; 25 lets a stream's `subtitles` entry carry its own decrypted `text` (with `format`) instead of a `url` (Kino 0.9.86, provisional); 24 lets a stream's `drm` be a list of options and adds the `clearkey` type (Kino 0.9.85, provisional); 23 adds the playerSlot capability (up to three small elements in the top-right corner of the TV player: the playerSlot and playerSlotAction exports and the manifest's slot block); 22 adds the progress capability (kino.progress: how far along the person is in something that is not a video, kept by Kino and read back with `kino.progress.list`; Kino draws nothing from it, the plugin builds its own shelf); 21 adds the files capability (kino.files: files on the person's device, picked by the person, read by ranges and played through a kino-file: address); 20 adds the visualBrowser manifest key (kino.visualBrowser.open: a web window the person sees and drives, on the plugin's own hosts, to sign in or finish a step) and the plugin protocol (the manifest's provides and consumes blocks and kino.plugins.call: one plugin uses the doors another opens, through Kino); 19 adds the lyrics capability (the lyrics(query) export: a song's time-synced or plain lyrics for the music player's overlay); 18 adds the app themes (go.useTheme, go.setExperience, appThemes with price, experience and logo); 17 adds the stats operation of the library capability (kino.library.stats, a month's totals and top titles); 16 adds the coins capability (kino.coins: the person's Kino coins balance, and giving one coin for a post); 15 adds the identity capability (kino.identity.telegram: a per-plugin pseudonym of the person and the signed token that proves it), the notifications capability (kino.notifications: notices in the Home bell), library episodes (the latest season and episode of a watched series) and the pluginStore capability (the plugin is a source of plugins for Kino's store: storeSync, and storeList and storeSearch for a live store); 14 adds the screen capability (screen, screenEvent and the manifest's screen block: a full-screen canvas the plugin builds), library, playerPanelTab, playerControl, room (kino.room, a mailbox hosted on the person's device over the Internet), schedule (background jobs: the manifest's jobs and the job export) and the manifest's enhancements; 13 adds the socket capability (kino.ws, outbound WebSockets) and the byteSource capability (a stream whose bytes the plugin serves through its read export) and the storageLarge capability (a 16 MiB kino.storage for a plugin that keeps a catalog) and the catalog capability (kino.catalog, a searchable SQLite catalog of up to 100,000 items per plugin in a 64 MiB file) and the qrScan capability (kino.qr.scan, the phone's camera scanner for a QR code) and the settings form's qr setting (a QR whose text settingsStatus gives, refreshed every refreshMs) and the kino.crypto operations aesIge, modPow, gunzip, convert and aesIgeVerify and the imageSource capability (a poster, backdrop, still or hero image the plugin serves through its image export, KinoImageRef); 12 adds the syncProvider capability (syncPull, syncPush, syncStatus and the manifest's sync block); 11 adds the externalResolve capability (a stream's `external` hand-off to a resolver app, the manifest's externalResolver) and, from Kino 0.9.66, a stream's advisory `media` and its `portable` universal copy; 10 adds the playlists capability; 9 adds the player panel (panel, panelAction, playerEvent, the manifest's panel and settingsLayout), fetchHosts "any" for hand-written plugins, English setting texts and kino.meta by title; 8 adds the audio item kinds music and podcast; 7 adds tracking and segments; apiVersion 5 only adds the manifest's signature, 6 the plain-plugin SDK: typed and larger secrets, migrate, signed streams, the settings form, debug, telemetry, section, categories, theme and scopedSearch). Reference them from plugin.js
 // with `/// <reference path="./kino.d.ts" />` for editor help; Kino itself runs plain JavaScript.
 // The numbers in the comments come from contract.json, which is authoritative. The app checks that
 // every `kino` member declared here exists in its runtime and nothing else does (KinoDtsTest).
@@ -958,6 +958,11 @@ interface KinoTrailer {
   durationMs?: number;
   expiresInSeconds?: number;
   title?: string;
+  /**
+   * Kino 1.2.0 (additive: an older Kino ignores it): where the video comes from, one line of at most 24 characters. The modal on the
+   * phone's Home says it instead of your plugin's name ("IMDb": "Tráiler en IMDb"). Anything else is ignored with a line in your log.
+   */
+  from?: string;
 }
 
 /**
@@ -2832,6 +2837,19 @@ interface KinoPlugin {
    */
   aiAnswer?(req: AiProviderRequest): Promise<AiProviderAnswer>;
   /**
+   * apiVersion 44 (Kino 1.2.0), required with the "homeSections" capability (also valid in `enhancements["44"]`): the tree of one of
+   * the manifest's `homeSections`, for the phone's Home. `null`: nothing today, the section is not there (a cover gives its place back
+   * to Kino's own). 8 s per call, in the background (never "No responde"); Kino asks again when `ttlMinutes` is over. Try it:
+   * `node sdk/run.mjs <folder> homeSection <id> --tab movies`.
+   */
+  homeSection?(context: KinoHomeSectionContext): Promise<KinoHomeSectionAnswer | null>;
+  /**
+   * apiVersion 44, optional with "homeSections": an event of a section's tree, and what `screenEvent` answers (`config` and `share` do
+   * nothing here). With a new `state` Kino asks `homeSection` again. Without this export an event does nothing; a tap that is a `go` or
+   * a `ui` never needs it. 8 s per call.
+   */
+  homeSectionEvent?(event: KinoHomeSectionEvent): Promise<KinoScreenAnswer | null>;
+  /**
    * apiVersion 14, required with "schedule" (Task 8q): one run of one of the manifest's `jobs`, in the background (see
    * `KinoJobFn` and `JobContext`). 20 s per run (from apiVersion 17, with `ai` approved, 60 s); the answer is ignored.
    */
@@ -3081,7 +3099,7 @@ type KinoLyricsFn = (query: KinoLyricsQuery) => Promise<KinoLyricsAnswer | null>
 interface KinoLyricsSource { lyrics: KinoLyricsFn; subtitles?: KinoSubtitlesFn; track?: KinoTrackFn; segments?: KinoSegmentsFn }
 
 /** A plugin that plays (`resolve` required, as above), optionally finding subtitles, tracking or segments too. */
-interface KinoPlayingPlugin extends KinoPlugin { subtitles?: KinoSubtitlesFn; track?: KinoTrackFn; segments?: KinoSegmentsFn; lyrics?: KinoLyricsFn; meta?: KinoMetaFn }
+interface KinoPlayingPlugin extends KinoPlugin { subtitles?: KinoSubtitlesFn; track?: KinoTrackFn; segments?: KinoSegmentsFn; lyrics?: KinoLyricsFn; meta?: KinoMetaFn; metaMany?: KinoMetaManyFn }
 
 /** A subtitle provider: capabilities only "subtitles" (and maybe "tracking" or "segments"), so `subtitles` is its export. */
 interface KinoSubtitleProvider { subtitles: KinoSubtitlesFn; track?: KinoTrackFn; segments?: KinoSegmentsFn }
@@ -3107,6 +3125,7 @@ interface KinoCatalogOnlyPlugin extends Omit<KinoPlugin, "resolve" | "sign" | "p
   track?: KinoTrackFn;
   segments?: KinoSegmentsFn;
   meta?: KinoMetaFn;
+  metaMany?: KinoMetaManyFn;
 }
 
 /** Your module's exports: one of these. */
@@ -3193,7 +3212,7 @@ interface KinoMetaTitleRequest {
 }
 
 /**
- * Kino 0.9.53, what `kino.meta` answers (or null: nobody knew the title). Merged the way Kino's info page merges: Kino's
+ * Kino 0.9.53, what `kino.meta` answers (or null: nobody knew the title): Kino's
  * own TMDB lookup first (Spanish, es-MX), AniList for an anime, then the person's other `meta` plugins, each only filling
  * what the earlier ones left empty (ratings add up). Every field but `ids` and `sources` appears only when known.
  */
@@ -3675,6 +3694,58 @@ type AiProviderAnswer =
   | { text: string; model?: string; toolCalls?: KinoAiToolCall[] }
   | { retryAfterMs: number }
   | null;
+
+/** apiVersion 44: the tabs of the phone's Home a section may be for. A name this Kino does not have is ignored, never refused. */
+type KinoHomeTab = "foryou" | "movies" | "series" | "anime" | "manga" | "doramas" | "kids";
+
+/**
+ * apiVersion 44, capability `"homeSections"`: one entry of the manifest's `homeSections` (1 to 8). Kino offers it in the Home's editor
+ * and shows it only once the person adds it.
+ */
+interface KinoHomeSection {
+  /** 1 to 16 of `a-z 0-9 -`, different in the plugin. The person's arrangement remembers it: keep it from one version to the next. */
+  id: string;
+  /** 1 to 40 characters; `titleEn` (the same limit) when Kino is in English. */
+  title: string; titleEn?: string;
+  /** One of the names `screen.icon` takes, for the editor. */
+  icon?: string;
+  tabs: KinoHomeTab[];
+  /** `"cover"` takes the place of a tab's cover. Default `"section"`. */
+  kind?: "section" | "cover";
+  /** `false`: you draw your own title. Default `true`; a cover never has one. */
+  header?: boolean;
+  /** `"own"`: your manifest's `theme` instead of the tab's colours. */
+  theme?: "own";
+}
+
+/** apiVersion 44: what `homeSection` gets. Nothing about the person: no profile, no history, nor what else their Home shows. */
+interface KinoHomeSectionContext {
+  id: string;
+  tab: KinoHomeTab;
+  /** Kino's, as a screen's: `inputs`, `ui` and what your event's answers put in it. Kept while Kino is open. */
+  state: Record<string, unknown>;
+  lang: "es" | "en";
+  /** The page it is drawn on is a light one. */
+  light: boolean;
+  size: { widthClass: KinoScreenSizeClass; heightClass: KinoScreenSizeClass; orientation: "portrait" | "landscape" };
+  /** `"phone"`: the only one with a Home of tabs. */
+  device: KinoScreenDevice;
+}
+
+/**
+ * apiVersion 44: what `homeSection` answers. `root` is a screen's tree under a section's limits (contract.json `homeSections`: 150
+ * nodes, 8 levels, 30 titles in a rail or grid, 24 pictures, 6 animating nodes, 200,000 characters) and without `video`, `settings`,
+ * text fields, declared pop-ups, `Scaffold` and `FloatingActionButton` (dropped, logged; the rest stays). Its `every`, `lifecycle`
+ * and `layout` are never read. It is drawn edge to edge: the side margin is yours (`padding: { x: 16 }`).
+ */
+interface KinoHomeSectionAnswer {
+  root: KinoScreenNode;
+  /** How long it is good: 15 to 1440 minutes, 60 when left out. */
+  ttlMinutes?: number;
+}
+
+/** apiVersion 44: what `homeSectionEvent` gets: `screenEvent`'s argument, and which section, in which tab, on a light page or not. */
+type KinoHomeSectionEvent = Parameters<KinoScreenEventFn>[0] & { id: string; tab: KinoHomeTab; light: boolean };
 
 /** A notice for the Home bell (`kino.notifications.post`, apiVersion 15). */
 interface KinoNotice {
@@ -5312,6 +5383,7 @@ type KinoManifestCategory = "movies" | "series" | "anime" | "live" | "radio" | "
 /**
  * apiVersion 6, capability "meta": what `meta(query)` is asked about a title ANOTHER source listed (never one of your own),
  * as the app's TitleMetaQuery builds it. Keys appear only when known; Kino asks nobody about a title with no id at all.
+ * A title's page asks when it opens; from Kino 1.2.0 the phone's Home asks too, behind it, with `imdb`, `tmdb` and `lang` alone.
  */
 interface KinoMetaQuery {
   type: "movie" | "series";
@@ -5324,8 +5396,9 @@ interface KinoMetaQuery {
 }
 
 /**
- * `meta`'s answer (or null: a title you do not know -- not a failure). Every field optional; Kino only fills what TMDB and
- * AniList left empty, and an answer with only `year` and/or `runtimeMinutes` counts as none. Text fields may also be numbers
+ * `meta`'s answer (or null: a title you do not know -- not a failure). Every field optional: what the title's own plugin says goes
+ * before yours, and yours before what TMDB and AniList say (Kino 1.2.0; an older one only filled what those two left empty); the
+ * cast and the logo are TMDB's first. An answer with only `year` and/or `runtimeMinutes` counts as none. Text fields may also be numbers
  * (read as text); each is trimmed and cut, and anything Kino cannot use is dropped on its own (`node sdk/run.mjs . meta`
  * says which and why). Images follow an item's poster rule: http(s), a public name or IPv4 (http never to a name without
  * a dot), or the person's own server; a URL longer than 2048 characters is dropped, so keep them shorter. Fields not
@@ -5337,6 +5410,7 @@ interface KinoTitleMeta {
   /** Up to 2000 characters; HTML tags are stripped on the page. */
   overview?: string | number;
   poster?: string;
+  /** A landscape picture (16:9). Leave it out when you only have a portrait one: whoever comes after you gives it. */
   backdrop?: string;
   /** Only its first 9 characters are read, and their first four digits are the year: 1999, "1999", "1999-2003". */
   year?: string | number;
@@ -5354,7 +5428,8 @@ interface KinoTitleMeta {
   logo?: string;
   /**
    * Kino 0.9.51+: one per source (the first valid one wins; `source` is case-insensitive), at most 6 kept; added to the
-   * page's score, never replacing it (a `tmdb` one is left out when the page has a score). `value`: up to 3 digits, up to 2
+   * page's score, never replacing it (a `tmdb` one is left out when the page has a score). From Kino 1.2.0 your `imdb` one is the
+   * score of a title whose own plugin gives none, and is not said twice. `value`: up to 3 digits, up to 2
    * decimals with "." or ",", then optionally "%" or "/N" ("8.8", "94%", "4.1/5", "72/100"); a number >= 0 is written
    * without trailing zeros (8.80 is "8.8").
    */
@@ -5367,10 +5442,28 @@ interface KinoTitleMeta {
 }
 
 /**
- * `meta` -- required with the capability "meta" (apiVersion 6). Asked with every other meta plugin at once; the first
- * answer in install order wins, within 6 s (a timeout or a throw is just no answer, never shown), remembered 30 minutes.
+ * `meta` -- required with the capability "meta" (apiVersion 6). Asked with every other meta plugin at once; each field is told by the
+ * first of them that says it, the last installed first (before Kino 1.2.0 the first answer in install order won). It answers
+ * within 6 s (a timeout or a throw is just no answer, never shown), remembered 30 minutes.
  */
 type KinoMetaFn = (query: KinoMetaQuery) => Promise<KinoTitleMeta | null>;
+
+/** What `metaMany` is asked: 1 to 25 titles other sources listed, each with the ids Kino knows for it, and the person's language. */
+interface KinoMetaManyQuery {
+  titles: { type: "movie" | "series"; ids: { imdb?: string; tmdb?: number } }[];
+  lang?: string;
+}
+
+/**
+ * Kino 1.2.0, optional beside `meta` (additive: no apiVersion, an older Kino never calls it): many titles in one call, as the phone's
+ * Home asks. It answers one entry for each title, in their order: what `meta` would answer (`cast` and `episodes` are not read), or null
+ * for one you do not know. A list of another length is a failure, and so is taking more than 10 s.
+ *
+ * A `poster` or a `backdrop` may leave its width to Kino: write `{width}` where it goes ("https://img.example.org/p_{width}.jpg") and
+ * Kino puts 160, 240, 342, 500, 780, 1280 or 1920 there, the first that fills the box it draws it in. Never in the server's name, and
+ * only in these two fields of this answer: anywhere else an address with it is dropped.
+ */
+type KinoMetaManyFn = (query: KinoMetaManyQuery) => Promise<(KinoTitleMeta | null)[]>;
 
 /**
  * apiVersion 11, manifest field `"externalResolver"` (needs the `externalResolve` capability): the resolver app this

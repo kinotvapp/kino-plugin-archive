@@ -67,7 +67,7 @@ async function run(a) {
 const RUN_DESC = "Runs one function of a plugin under Node with the same `kino` API the app provides, and prints what the app would keep. " +
   "fn: search, home, browse <ref> [cursor], episodes <ref>, resolve <ref>, sign <json>, migrate <json>, settingsStatus, action <key>, validateSettings <json>, " +
   "live (categories|channels|guide|search|playlist), storeSync, storeList, storeSearch, section [tab], categories, theme, subtitles, track, segments, upNext, lyrics, " +
-  "panel, panelAction, playerEvent, screen, screenEvent <name>, playerSlot, playerSlotAction, meta, job, notifications, proto <door>.<call>, ... (see run.mjs header). " +
+  "panel, panelAction, playerEvent, screen, screenEvent <name>, homeSection <id> [--tab <tab>] [--light], playerSlot, playerSlotAction, meta, job, notifications, proto <door>.<call>, ... (see run.mjs header). " +
   "Put the function's own arguments in `args`. `env` takes KINO_* names the kit reads: KINO_TYPE, KINO_LANG, KINO_LANGS, KINO_NUVIO_FIXTURE, KINO_TMDB_FIXTURE, KINO_META_FIXTURE, " +
   "KINO_LIBRARY_FIXTURE, KINO_THUMBNAIL_FIXTURE, KINO_COINS_BALANCE, KINO_AI_REPLY, KINO_AI_ERROR, KINO_IDENTITY_TG, KINO_*_REVOKED, ... " +
   "KINO_TMDB_KEY and KINO_VAULT_SECRET must be set in the MCP config's env, not passed here.";
