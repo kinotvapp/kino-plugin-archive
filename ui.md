@@ -937,7 +937,7 @@ direction. Give every text its English twin (`textEn`): Kino picks by the person
 | `textEn` | string | none | no | the English twin, shown when the app is in English |
 | `style` | `hero` \| `h1` \| `h2` \| `h3` \| `h4` \| `h5` \| `p` \| `caption` \| `label` | `p` | yes | Kino's type scale ([Text scale](#text-scale)); `display`, `title`, `subtitle`, `body` read as `h1`, `h3`, `h4`, `p` |
 | `maxLines` | integer ≥ 1 | none | yes | cut with an ellipsis |
-| `font` | a `screen.fonts` id | none | no | apiVersion 44 (Kino 1.2.0 or later): [your own font](#own-font) |
+| `font` | a `screen.fonts` id | none | no | apiVersion 44 (Kino 1.2.0): [your own font](#own-font) |
 | `size` | 10 to 96 (sp) | `style`'s | no | only with `font`; x1.25 on the TV |
 | `bold` | boolean | `false` | yes | headings are bold already; `false` never thins one |
 | `time` | epoch ms | none | no | a whole number 0 to 253,402,300,799,999: Kino writes the time itself in the app's language ([Text with a time](#text-time)) |
@@ -963,7 +963,7 @@ export async function screen({ state }) {
 - **Phone and TV:** every style grows by 1.25 on the TV, so the order of the scale holds at ten feet; the person's font
   scale is respected on both.
 - **Limits and mistakes:** at most 2,000 characters; an empty text is dropped. A text takes `style`, `bold`,
-  a colour role, and from apiVersion 44 (Kino 1.2.0 or later) a hex `color`, `italic` ([drawing](#drawing)) and a font your plugin ships with its
+  a colour role, and from apiVersion 44 (Kino 1.2.0) a hex `color`, `italic` ([drawing](#drawing)) and a font your plugin ships with its
   `size` ([your own font](#own-font)); readability, focus and the person's font scale stay Kino's. `onPrimary` never reads on a surface: it falls back to the default (logged).
 
 <a id="text-time"></a>
@@ -1017,7 +1017,7 @@ A Kino from before apiVersion 17 does not know it and draws `p`, so check the AP
 <a id="colors"></a>
 ### Colours
 
-`color` takes a **role** (from apiVersion 44, Kino 1.2.0 or later, a `Text`, an `Icon`, a `background` or a border also takes a value, see
+`color` takes a **role** (from apiVersion 44, Kino 1.2.0, a `Text`, an `Icon`, a `background` or a border also takes a value, see
 [drawing](#drawing)): `primary`, `secondary`, `surface`, `muted`, `warning`, `error`, `onPrimary`,
 `primaryContainer` and `surfaceVariant`,
 painted with Kino's palette (your manifest's `theme` tints `primary` where it passes the contrast rules). A role that would
@@ -1035,7 +1035,7 @@ text; on a container (a `Stack`, a fallback) it is the fill.
 ] }
 ```
 
-- **Mistakes:** below apiVersion 44 (Kino 1.2.0 or later) a hex value (`"#ff0000"`) is off the role list and is dropped. Use `MaterialBanner` or a toast's `role` for
+- **Mistakes:** below apiVersion 44 (Kino 1.2.0) a hex value (`"#ff0000"`) is off the role list and is dropped. Use `MaterialBanner` or a toast's `role` for
   the success colour (`success` is a role of those, not of `color`). A word Kino recognises gets the closest role named in
   its log line, the same in the app and the kit: `screen: text color "success" is not a color role ("success" is a banner
   and toast role; the closest color role is "primary"), dropped` (also `info` → `secondary`, `danger` → `error`, `grey` →
@@ -3147,7 +3147,7 @@ sheet as **Agregar un plugin**: what the plugin connects to, then Instalar or Ca
 is not taken to Plugins, and your screen is where they are when they close it. Nothing installs without the person's own
 Instalar on that sheet. You can offer several, one button per dependency.
 
-For a plugin that is **already installed** (from Kino 1.1.3, the one that has `kino.pluginVersion`) the same press checks it for an
+For a plugin that is **already installed** (from Kino 1.2.0, the one that has `kino.pluginVersion`) the same press checks it for an
 update, exactly like **Buscar actualización** on its card: what asks for nothing new is applied, what asks for more opens the consent
 sheet, otherwise Kino says it is up to date. So a button can update your own plugin (`repo: kino.pluginRepo`), and your open screen
 is asked again once the new version is in. An older Kino only says the plugin is already installed.
@@ -3229,7 +3229,7 @@ you what the person answered. Kino shows its own confirmation sheet (name, previ
 the person's yes there.
 
 ```js
-const r = await kino.theme.applyFromUrl({ url: "https://konachan.com/image/abc.jpg",
+const r = await kino.theme.applyFromUrl({ url: "https://img.example.com/abc.jpg",
   colors: { primary: "#FB7299", background: "#0E0E0E" }, name: "Wallpaper de Anime", fit: "cover", dim: 0.4 });
 const r2 = await kino.theme.applyFromImage({ base64: "data:image/jpeg;base64,/9j/4AAQ...", colors: { primary: "#FB7299" },
   name: "Mi Wallpaper", fit: "cover", dim: 0.4 });
@@ -3398,7 +3398,7 @@ the lock is open in your `screen` and `screenEvent` context, `adultsUnlocked` (a
 Offers the current build of the external app your manifest declares in `externalResolver`: Kino opens the same verified install
 sheet it shows when the app is missing (it downloads it, checks the `sha256`, and Android asks before installing), also when
 another build of it is already installed. When the installed app is already that exact file, Kino only says so. Additive, from
-Kino 1.1.3: no `apiVersion` is needed to send it, and a Kino that does not know it drops the `go`. Feature-detect with
+Kino 1.2.0: no `apiVersion` is needed to send it, and a Kino that does not know it drops the `go`. Feature-detect with
 `caps.includes("updateResolver")`.
 
 ```json
@@ -3820,7 +3820,7 @@ Style properties (Task 17), every one per size, each a token or a colour role, n
 <a id="drawing"></a>
 ### Drawing (apiVersion 44)
 
-Free colours, gradients, slanted shapes, tilted labels and italic text, as node properties. They need apiVersion 44 and Kino 1.2.0 or later (not released yet; declared, or
+Free colours, gradients, slanted shapes, tilted labels and italic text, as node properties. They need Kino 1.2.0 (not released yet) and apiVersion 44 (declared, or
 `enhancements["44"]`) and `caps.includes("drawing")`: check it before relying on them. Below that a hex or a gradient is no
 colour role (dropped) and `polygon`, `rotate` and `italic` are dropped, each logged. All of them take per-size values. A
 malformed value drops only that property, a number out of range is clamped, a property on a node that does not take it is
@@ -3867,7 +3867,7 @@ it, and the content is cut, never distorted. A slanted sign:
 ```
 
 <a id="own-font"></a>
-**Your own font.** A `Text` may be drawn in a font file your plugin ships (declared in the manifest's
+**Your own font** (Kino 1.2.0, not released yet). A `Text` may be drawn in a font file your plugin ships (declared in the manifest's
 [`screen.fonts`](README.md#the-manifests-screen-block)): `font` is its `id`, `size` its size in sp, 10 to 96 (clamped), grown by 1.25
 on the TV; the person's font scale still applies. With `maxLines: 1`, a text that only that scale makes too wide is drawn smaller
 until it fits, never below its size at a scale of 1; if it does not fit even then, it ends in an ellipsis. With a `size`, each line is
@@ -4144,7 +4144,7 @@ ones come and go. Left and Right on the remote walk the buttons; there is no foc
 <a id="home-sections"></a>
 ## Home sections
 
-A section or a cover of the phone's Home (apiVersion 44, capability `homeSections`, Kino 1.2.0 or later, not released yet) is a tree of these same nodes,
+A section or a cover of the phone's Home (apiVersion 44, capability `homeSections`, Kino 1.2.0, not released yet) is a tree of these same nodes,
 answered by `homeSection` as `{ root, ttlMinutes }`. The guide's
 [Home sections and covers](README.md#home-sections-and-covers-homesections-apiversion-44) has the manifest, a whole plugin, what
 the call gets and every limit. What changes from a screen:
