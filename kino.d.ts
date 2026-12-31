@@ -3811,8 +3811,11 @@ interface StoreEntry {
 
 /** `storeSync(arg)`: the argument (apiVersion 15, capability "pluginStore"). */
 interface StoreSyncArg {
-  /** `"schedule"`: the background refresh at the person's interval. `"reload"`: the person pressed reload. */
-  reason: "schedule" | "reload";
+  /**
+   * `"schedule"`: the background refresh at the person's interval. `"reload"`: the person pressed reload. `"github"`: only for a
+   * store with `"pluginStore": { "github": true }`, the person asked to list GitHub directly (see `more`).
+   */
+  reason: "schedule" | "reload" | "github";
   /** When this store last synced successfully, in milliseconds since 1970 (absent on the first sync). */
   since?: number;
   /** What you returned as `state` last time. */
@@ -3834,6 +3837,10 @@ interface StoreSyncAnswer {
    * invalid clears it); with `full: false` only a valid one replaces it. At most 6 tabs, 30 sections per tab, 50 items per section.
    */
   layout?: StoreLayout;
+  /** With reason `"github"`, there is more to read: Kino calls again at once, up to 30 times. Whole numbers, 0 <= done <= total. */
+  more?: { done: number; total: number };
+  /** When the list is from, in milliseconds since 1970. */
+  asOf?: number;
 }
 
 /** apiVersion 43: a store's tabs. Ids match `^[a-z0-9][a-z0-9-]{0,31}$` and are unique in their parent. */

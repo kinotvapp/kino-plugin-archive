@@ -25,7 +25,7 @@ are dropped by Kino, whose episode numbers start at 1.
 
 ## The screen
 
-The plugin also has a screen of its own (since 1.5.0, redesigned in 1.6.0): press *Internet Archive* in Kino's menu. It is the
+The plugin also has a screen of its own (since 1.5.0, redesigned in 1.6.0): press *Internet Archive* in the TV's side menu, or its chip on the phone's Inicio. It is the
 example to copy for a plugin with a mini-app (the code is the second half of `plugin.js`, commented for learning; guide:
 [GUIDE.md section 13](GUIDE.md), components: [ui.md](ui.md)). It has Kino's modern look:
 
@@ -58,7 +58,7 @@ for the immersive layout), `node sdk/run.mjs . screenEvent open` and `node --tes
 
 ## Your own addresses (Configurar)
 
-Under Ajustes > Plugins > Internet Archive > Configurar the person can fill up to six archive.org
+Under "Configurar" on the Plugins screen (phone: the "Plugins" button on the bottom bar; TV: Ajustes > Plugins) the person can fill up to six archive.org
 addresses (Dirección 1 to 6), each with an optional category name (Categoría 1 to 6):
 
 | Address | What it lists |
@@ -88,7 +88,7 @@ not match `archive.org`), so both are listed. Kino shows the list to the person 
 
 ## Install it in Kino
 
-In Kino open Ajustes > Plugins and type the address of this repository:
+In Kino (phone: the "Plugins" button on the bottom bar > "Agregar plugins" > "+"; TV: Ajustes > Plugins > "+") type the address of this repository:
 
 ```
 kinotvapp/kino-plugin-archive

@@ -484,7 +484,8 @@ async function get(path, params = {}) {
   return r.json();
 }
 
-// storeSync({ reason, since, state }): reason is "schedule" (background, at the person's interval) or "reload"; since is when it
+// storeSync({ reason, since, state }): reason is "schedule" (background, at the person's interval) or "reload" (and "github", only
+// with "pluginStore": { "github": true }: see the guide); since is when it
 // last synced (ms); state is what you returned last time (at most 16 KB). full: true means entries is the WHOLE list.
 export async function storeSync({ reason, since, state }) {
   const data = await get("/plugins");

@@ -1409,6 +1409,14 @@ export function availableOn(m, kind) {
 export const STORE_FUNCTIONS = ["storeSync", "storeList", "storeSearch"];
 
 
+/** [v] trimmed when a store picture may use it (Kino's StoreEntries.isPublicHttps): https on a public host name; else undefined. */
+export function publicHttps(v) {
+  if (typeof v !== "string" || !/^https:\/\/\S+$/.test(v.trim())) return undefined;
+  let host;
+  try { host = new URL(v.trim()).hostname; } catch { return undefined; }
+  return host.replace(/\.+$/, "").includes(".") && !hostRulesLocal(host) ? v.trim() : undefined;
+}
+
 /**
  * What Kino's index keeps of one `StoreEntry`, or null (with [drop] told why): an entry with no usable `address` and no `stremio`,
  * no `id` (idPattern) or no `name` goes; texts are cut to the caps, an icon or screenshot that is not https on a public host (no IP
@@ -1427,13 +1435,6 @@ function storeEntry(e, drop) {
   const stremio = typeof e.stremio === "string" && /^https:\/\/\S+$/.test(e.stremio.trim()) ? e.stremio.trim() : undefined;
   const address = typeof e.address === "string" && address_ok.test(e.address.trim()) ? e.address.trim() : undefined;
   if (!address && !stremio) { drop(`${id}: no valid address`); return null; }
-  // An icon or screenshot is loaded by Kino's own image loader: https on a public host only (StoreEntries.isPublicHttps).
-  const https = (v) => {
-    if (typeof v !== "string" || !/^https:\/\/\S+$/.test(v.trim())) return undefined;
-    let host;
-    try { host = new URL(v.trim()).hostname; } catch { return undefined; }
-    return host.replace(/\.+$/, "").includes(".") && !hostRulesLocal(host) ? v.trim() : undefined;
-  };
   const strings = (v, max, each) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).slice(0, max).map((x) => x.trim().slice(0, each)) : undefined);
   const out = { id, name };
   if (address) out.address = address;
@@ -1442,8 +1443,8 @@ function storeEntry(e, drop) {
   const longDescription = text(e.longDescription, L.maxLongDescriptionChars); if (longDescription) out.longDescription = longDescription;
   if (Array.isArray(e.categories)) out.categories = [...new Set(e.categories.filter((c) => typeof c === "string" && (S.categories.includes(c) || new RegExp(S.categoryPattern).test(c))))];
   const tags = strings(e.tags, L.maxTags, L.maxTagChars); if (tags) out.tags = tags;
-  const icon = https(e.icon); if (icon) out.icon = icon;
-  if (Array.isArray(e.screenshots)) out.screenshots = e.screenshots.map(https).filter(Boolean).slice(0, L.maxScreenshots);
+  const icon = publicHttps(e.icon); if (icon) out.icon = icon;
+  if (Array.isArray(e.screenshots)) out.screenshots = e.screenshots.map(publicHttps).filter(Boolean).slice(0, L.maxScreenshots);
   const version = text(e.version, L.maxVersionChars); if (version) out.version = version;
   const author = text(e.author, L.maxAuthorChars); if (author) out.author = author;
   if (typeof e.popularity === "number" && Number.isFinite(e.popularity)) out.popularity = e.popularity;
@@ -1516,6 +1517,15 @@ function storeAnswer(fn, v, drop) {
     else if (Buffer.byteLength(JSON.stringify(v.state), "utf8") > S.limits.maxStateBytes) drop(`state over ${S.limits.maxStateBytes} bytes dropped`);
     else out.state = v.state;
   }
+  if (v.more !== undefined && v.more !== null) {
+    const { done, total } = v.more;
+    if (Number.isSafeInteger(done) && Number.isSafeInteger(total) && done >= 0 && done <= total) out.more = { done, total };
+    else drop("more is not { done, total } in whole numbers with 0 <= done <= total: Kino takes the walk as finished");
+  }
+  if (v.asOf !== undefined && v.asOf !== null) {
+    if (Number.isSafeInteger(v.asOf) && v.asOf > 0) out.asOf = v.asOf;
+    else drop("asOf is not a time in milliseconds (dropped)");
+  }
   if (v.layout !== undefined) {
     const layout = storeLayout(v.layout, drop);
     if (layout) out.layout = layout;
@@ -1540,7 +1550,8 @@ function parseStoreBlock(raw) {
     name = raw.name.trim();
     if (name.length < 1 || name.length > S.limits.maxNameChars) return null;
   }
-  return { mode, name };
+  // "github" (contract.kinoStore.github, additive): a hint, so anything but true reads as left out (validate.mjs warns).
+  return { mode, name, ...(raw[S.github.field] === true ? { github: true } : {}) };
 }
 
 /** What a job label never keeps (PluginJobs.LABEL_SCRUB): control characters, zero-width and bidirectional marks. */

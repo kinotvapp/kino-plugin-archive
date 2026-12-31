@@ -54,7 +54,8 @@ Kino loads exactly one JavaScript file, so there is nothing for an `import` to r
 use a build step or a library, bundle everything into that single file -- see
 ["Splitting your code across files"](#splitting-your-code-across-files) for a worked example.
 
-**How people install it.** In Kino, Ajustes > Plugins, they type the address of your repository:
+**How people install it.** In Kino (phone: the "Plugins" button on the bottom bar > "Agregar plugins" > "+"; TV: Ajustes >
+Plugins > "+") they type the address of your repository:
 
 | They type | Kino reads |
 | --- | --- |
@@ -276,8 +277,9 @@ knows). Kino 0.9.54 and older showed the person a Spanish message naming the fie
 | `permissions` | Optional. A list of names from the closed list in `contract.json`. **The list is empty in this version**: any name is refused with "unknown permission: …". It exists so a later version can add permissions (each one shown on the consent screen) without a new `apiVersion`. |
 | `color` | Optional `#RRGGBB`: the accent of your plugin's tab and chips. A neutral color by default. |
 | `icon` | Optional relative path to a square `.png`, at most 128 KB. An icon that is missing or too big is skipped without failing the install. |
-| `discoverable` | Optional `true` or `false` (default `true`), at every `apiVersion`. `false` keeps the plugin out of Kino's community search (see [Get found](#get-found)); people can still install it by typing its address. Any other value is refused with "The \"discoverable\" field must be true or false". |
-| `categories` | Optional, at every `apiVersion`: what your plugin offers, for the category chips of Kino's plugin marketplace (Recomendados, "De la comunidad", "Elige tus plugins"). A list without repeats of `movies`, `series`, `anime`, `live`, `radio`, `subtitles`, `utilities`, `codecs`, `themes`, `games`, `adult`, or of a **new type** of your own (`manga`, `audio-books`): 2 to 24 lowercase letters, digits and hyphens, starting with a letter. A new type needs no change in Kino: its chip ("Manga", "Audio books") shows up by itself in the marketplace while some listed plugin carries it. Declare a new type in the **catalog entry** ([catalog format](catalog-format.md#categories-kino-and-stremio-entries)) whenever you can: a Kino that predates new types refuses a manifest that names one ("must be a list without repeats of..."), while it silently drops the id from a catalog entry. When present it replaces Kino's guess from your capabilities (`channels` is `live`, `episodes` is `series`, anything that lists and plays is `movies`); a plugin with a [`screen.web`](web-canvas.md) page is always filed under `games` too, with or without `categories`; an `adult` plugin's chip only shows while the person's 18+ code is unlocked. Any other value is refused with "The \"categories\" field must be a list without repeats of: movies, series, anime, live, radio, subtitles, utilities, codecs, themes, games, adult, or a new type (2 to 24 lowercase letters, digits and hyphens, starting with a letter)". This field is only the marketplace tag; the apiVersion 6 `categories()` export is a different thing (tiles of content inside Kino's Categorías), see [Your own categories](#your-own-section-categories-and-colors-apiversion-6). |
+| `screenshots` | Optional, at every `apiVersion` (no `apiVersion` of its own; drawn from Kino 1.3.0, and ignored by older Kino): up to 8 sample pictures of your plugin for the plugin store, each a path inside your repository or an https address, `.png`, `.jpg` or `.webp`: see [Sample pictures](#sample-pictures-screenshots). It never refuses the plugin: the store leaves out what it cannot use (`sdk/validate.mjs` warns). No consent line. |
+| `discoverable` | Optional `true` or `false` (default `true`), at every `apiVersion`. `false` keeps the plugin out of Kino's plugin store (see [Get found](#get-found)); people can still install it by typing its address. Any other value is refused with "The \"discoverable\" field must be true or false". |
+| `categories` | Optional, at every `apiVersion`: what your plugin offers, for the categories of Kino's plugin store. A list without repeats of `movies`, `series`, `anime`, `live`, `radio`, `subtitles`, `utilities`, `codecs`, `themes`, `games`, `adult`, or of a **new type** of your own (`manga`, `audio-books`): 2 to 24 lowercase letters, digits and hyphens, starting with a letter. A new type needs no change in Kino: its chip ("Manga", "Audio books") shows up by itself in the marketplace while some listed plugin carries it. Declare a new type in the **catalog entry** ([catalog format](catalog-format.md#categories-kino-and-stremio-entries)) whenever you can: a Kino that predates new types refuses a manifest that names one ("must be a list without repeats of..."), while it silently drops the id from a catalog entry. When present it replaces Kino's guess from your capabilities (`channels` is `live`, `episodes` is `series`, anything that lists and plays is `movies`); a plugin with a [`screen.web`](web-canvas.md) page is always filed under `games` too, with or without `categories`; an `adult` plugin's chip only shows while the person's 18+ code is unlocked. Any other value is refused with "The \"categories\" field must be a list without repeats of: movies, series, anime, live, radio, subtitles, utilities, codecs, themes, games, adult, or a new type (2 to 24 lowercase letters, digits and hyphens, starting with a letter)". This field is only the marketplace tag; the apiVersion 6 `categories()` export is a different thing (tiles of content inside Kino's Categorías), see [Your own categories](#your-own-section-categories-and-colors-apiversion-6). |
 | `catalogOnly` | Optional `true` or `false` (default `false`), at every `apiVersion`, from Kino 0.9.54 (older Kino ignores it). `true` says the plugin lists and describes titles but plays none: `resolve` is no longer required, and Kino never calls it. See [Catalog-only plugins](#catalog-only-plugins-catalogonly-kino-0954) for the rules and how to stay installable on older Kino. Any other value is refused with "The \"catalogOnly\" field must be true or false". |
 | `shareCatalog` | Optional `true` or `false` (default `true`), at every `apiVersion` (no `apiVersion` of its own; first read by Kino 0.9.94, and ignored by older Kino). `false` opts your plugin out of the anonymous catalog data Kino shares for plugins that use the resolver: see [What Kino shares for the catalog](#what-kino-shares-for-the-catalog). Any other value refuses the plugin ("The \"shareCatalog\" field must be true or false"). |
 | `resolveAhead` | Optional `true` or `false` (default `false`), at every `apiVersion` (no `apiVersion` of its own; first read by Kino 0.9.88, and ignored by older Kino). `true` lets Kino call your `resolve` for a movie or an episode before the person presses play, so the video starts sooner: see [Getting a title ready ahead](#getting-a-title-ready-ahead-resolveahead). Declare it only if a `resolve` nobody plays has no effect the person would notice; otherwise leave it out and export [`prepare`](#warming-up-before-the-play-prepare) instead. It never refuses the plugin: any other value is ignored (logged, and `sdk/validate.mjs` warns), and so is `true` beside `catalogOnly` or `browser`. |
@@ -322,7 +324,7 @@ Leave the key out and the plugin is for every platform, as always. An empty list
 
 On a platform the list leaves out, Kino:
 
-- hides the plugin from every store list (Recomendados, De la comunidad, Juegos) and from the store's search. A store's
+- hides the plugin from every store list (Recommended by Kino, Popular, the categories) and from the store's search. A store's
   entry may carry the same `devices` hint; Kino Plugins copies it from your manifest;
 - refuses a first install (by address, URL, `.kinoplugin` file or `go.installPlugin`) with a message built from the list:
   "Este plugin es solo para TV", "Este plugin es solo para celular y computador";
@@ -345,7 +347,7 @@ you, and `sdk/validate.mjs` warns when `devices` sits at the top level of a mani
 
 `settings` is a list of at most 12 entries that hold a value (plus, from apiVersion 6, at most 16 that
 only show or do something: see "The settings form" below). Each one becomes a field on the plugin's "Configurar"
-screen (Ajustes ▸ Plugins), and your code reads its value with `kino.config.get(key)`:
+screen (on the Plugins screen), and your code reads its value with `kino.config.get(key)`:
 
 ```json
 "settings": [
@@ -398,7 +400,7 @@ screen (Ajustes ▸ Plugins), and your code reads its value with `kino.config.ge
   refused; put an example address in `hint` instead.
 - **A `required` setting with no value** stops every call to your plugin before it runs: the plugin
   shows "Falta configurar", its Home rows are not asked for, and anything the person opens from it
-  says "Configura <name> en Ajustes ▸ Plugins" with a button to that screen.
+  says "Configura <name> en Ajustes ▸ Plugins" (on a phone, "… en Mis plugins (botón Plugins) ▸ Agregar plugins") with a button to that screen.
 - **Passwords** are stored encrypted on the device. Your code can read them (it has to send them),
   which is why the consent screen says "Este plugin usa tu usuario y contraseña". Kino never writes
   any setting to its log; do not do it yourself.
@@ -939,8 +941,7 @@ any online subtitle (sync offset, style, remembered for the title).
 Two ways to offer it:
 
 - **A subtitle provider**: `"capabilities": ["subtitles"]` and nothing else. No `resolve`, `search`
-  or `home` needed; the plugin appears nowhere but the subtitle search and Ajustes ▸ Plugins (it is
-  not a source in "Elige tus plugins"). The consent screen says "Agrega subtítulos a tus películas y
+  or `home` needed; the plugin appears nowhere but the subtitle search and the Plugins screen (it does not count as a source). The consent screen says "Agrega subtítulos a tus películas y
   series". Older Kino versions refuse a capability they do not know: they do not install it.
 - **Alongside your videos**: keep your capabilities and just export `subtitles` (declaring
   `subtitles` too adds the consent line, but older Kino versions would then refuse the plugin).
@@ -991,12 +992,12 @@ What Kino 0.9.54 and later do with it:
 - **Its `resolve` is never called.** If a title of it reaches the player anyway, the player says "<name> solo muestra el
   catálogo: no reproduce videos. Busca este título en tus otros plugins." (or its English version), with "Ver en otros
   plugins" under it.
-- **It is not a source in "Elige tus plugins"**, and Kino files it under Utilidades when the manifest has no
+- **It does not count as a source**, and Kino files it under Utilidades when the manifest has no
   `categories`.
 - **Without titles of its own it stays out of sight** (Kino 1.2.0): one that declares nothing but `meta`, `trailer`,
   `storageLarge` and [`homeSections`](#home-sections-and-covers-homesections-apiversion-44), with no settings, screen, panel, section
   or themes, only completes other plugins' titles, so it has no icon among the person's plugins and installing it promises nothing to
-  watch. Ajustes ▸ Plugins lists it as any other.
+  watch. The Plugins screen lists it as any other.
 - The consent sheet says "Solo catálogo: no reproduce videos" ("Catalog only: doesn't play videos"). It is no grant:
   an update that adds or drops the field applies without asking.
 
@@ -1080,6 +1081,14 @@ title's page before pressing play (a "Continuar viendo" card opens that page too
 The next episode of a series is a different case: Kino already gets it ready near the end of the episode playing, for any
 plugin that opens no hidden pages, with or without this field.
 
+So is a new episode Kino is about to tell the person of. A phone looks at the series they follow (`episodes`, every few
+hours, with Kino closed) and tells them of a new episode only once it can be watched: it calls your `resolve` for that
+episode as a background call, with or without this field, and only looks at whether it answers a stream. One call for a
+new episode, a few when several came out at once; while it fails, once in each look for up to 3 days. Nothing of the
+answer is kept or played. Answer an error, never an empty or a made-up stream, for an episode you list before it is out.
+The same goes for a movie they asked to be told of: once a day from its release date, Kino calls your `search` and, when
+one of your results is that movie, your `resolve` for it.
+
 **No new apiVersion.** Like `catalogOnly`, the field is valid at every `apiVersion`, and an older Kino ignores it as it
 ignores any key it does not know (Kino 0.9.88 is the first to read it). It is a hint and never refuses
 the plugin: any value but `true`, `false` or `null` (read as left out) is ignored, and Kino logs
@@ -1122,6 +1131,22 @@ export async function prepare(ref) {
 **No new apiVersion.** The export is optional and additive: any `apiVersion` may export it, an older Kino never calls it,
 and Kino 0.9.88 is the first to call it. `sdk/validate.mjs` notes what Kino does with it and warns when
 Kino would never call it; `node sdk/run.mjs . prepare <ref>` runs it.
+
+### Notices of new chapters and films
+
+On the phone, Kino 1.3.0 tells the person, also while it is closed, that a new chapter of a series they follow (a favorite, or one
+they are watching) or a film they asked to be told of can be watched in one of their plugins. There is nothing to implement and no
+field to declare.
+
+- **What Kino asks of you.** Background calls: your `episodes` for the series, or `search` for the film, and then your `resolve` for that
+  one chapter or film, at most twice in a row, to be sure there is something to play. When several chapters came out at once, also for
+  the last one and a few in between, to know up to which they can be watched. Nothing is played, and the person is asked nothing.
+  While there is no server yet, Kino asks again some hours later, for three days (a film, once a day).
+- **When each `resolve` spends something.** A plugin that exports [`prepare`](#warming-up-before-the-play-prepare) (and neither declares
+  `resolveAhead` nor consumes the resolver) is never resolved for a notice: what it lists is taken at its word. If yours has a quota,
+  or plays that are counted, export it, even if it does nothing.
+- **List only what is out.** A chapter with an `airDate` later than tomorrow is not told of.
+- **Never told of.** What an 18+ or a `catalogOnly` plugin has, nor one that is off or waiting for its settings.
 
 ### Telling a tracker what the person watches (`tracking`, apiVersion 7)
 
@@ -1236,7 +1261,7 @@ accepted and have no button yet.
 
 **Who wins.** A person's own correction (the marker editor) always does, and so does the `skip` of the plugin serving the
 file. For anime, AniSkip (when "Saltar intro en anime" is on) wins over you, part by part: your answer fills only the
-intro or ending AniSkip lacks. Between two `segments` plugins, the first in the order Ajustes ▸ Plugins lists them that
+intro or ending AniSkip lacks. Between two `segments` plugins, the first in the order the Plugins screen lists them that
 answered something usable wins. Nothing you answer is stored or synced: it lives in memory for the session.
 
 The call is a background one (8 s, never "No responde"); Kino waits for your turn at most 12 s. Kino's logs carry only
@@ -3686,7 +3711,7 @@ It may be your only capability, or be added to a plugin that keeps its own `apiV
 `"enhancements": { "44": { "capabilities": ["homeSections"], "homeSections": [ … ] } }`; an older Kino ignores that block. You
 export `homeSection(context)` and, when something in a section calls you, `homeSectionEvent(event)`. When sections are all you
 bring, declare `"devices": ["phone"]` ([Choosing platforms](#choosing-platforms-devices-apiversion-42)); such a plugin has no icon
-among the person's plugins, because there would be nothing behind it: Ajustes ▸ Plugins lists it.
+among the person's plugins, because there would be nothing behind it: the Plugins screen lists it.
 
 Here is a whole plugin: a top ten with a filter for two tabs, and a cover for one. It has no titles of its own: a tap opens Kino's
 page of the title, with every source the person has.
@@ -3818,8 +3843,8 @@ the person touches. Nor is the `onExpire` of a `QrImage` sent. A `ListView` or a
 **When Kino calls you.** The Home draws what you answered last, kept on the device, before it calls anybody. It asks again when that
 is no longer good and the person is near the section: in the background (it never says "No responde"), two plugins at a time and
 never before the cover is up. A new tree never moves what the person is reading: it enters when the section is out of sight, or
-at once when it answers their own touch. It also asks again when the language, the theme or your settings change. After `null` Kino
-asks again in an hour.
+at once when it answers their own touch or when what they see had already expired before it came in sight. It also asks again when
+the language, the theme or your settings change. After `null` Kino asks again in an hour.
 
 **When you fail** (an error, 8 s without an answer, a tree with nothing to draw) the section stays as it was, or is not there if there
 was nothing kept, and Kino tries again 5 minutes later, then 10. After 3 failures in a row it leaves the section alone for 24 hours.
@@ -4491,7 +4516,7 @@ It does **not** add seasons from TMDB -- those stay exactly what your `episodes`
 - **The person may let your video come from any server** (the *broad video permission*). The
   video, subtitle and audio dialogs of a movie or an episode (at resolve time, and when the player
   meets a new host mid-playback) have a third choice, "Permitir video de cualquier servidor". It is
-  the person's own grant, shown and revocable in Ajustes ▸ Plugins ("Puede reproducir video desde
+  the person's own grant, shown and revocable on the Plugins screen ("Puede reproducir video desde
   cualquier servidor", "Quitar permiso de video amplio"); the one way for you to ask for the same rule
   up front is [`streamHosts: "any"`](#playing-from-any-server-streamhosts-apiversion-4) (apiVersion
   4), approved on the consent sheet, and with it no video host is ever asked about.
@@ -4729,7 +4754,7 @@ if (r.status === 401) throw kino.error("auth_required", "la sesión venció");
 <!-- contract:errors:start -->
 | `kino.error` code | What the person sees |
 | --- | --- |
-| `auth_required` | "Configura {plugin} en Ajustes ▸ {plugin}" when your plugin declares settings (its own tab in Ajustes), else "Configura {plugin} en Ajustes ▸ Plugins" ("Menú ▸ Plugins" on the phone), with a button to its Configurar screen |
+| `auth_required` | "Configura {plugin} en Ajustes ▸ {plugin}" when your plugin declares settings (its own tab in Ajustes), else "Configura {plugin} en Ajustes ▸ Plugins" (on a phone, "… en Mis plugins (botón Plugins) ▸ Agregar plugins"), with a button to its Configurar screen |
 | `not_found` | "No se encontró en {plugin}" |
 | `geo_blocked` | "Este contenido no está disponible en tu región" |
 | `rate_limited` | "{plugin} está limitando las peticiones; intenta en unos minutos" |
@@ -6628,7 +6653,8 @@ read). Turn it off when you are done.
    example `plugin.js`) at its root, plus an optional `icon.png` and a `README.md`. Add
    `.kino-storage.json` to `.gitignore`. (A plugin can also live in a subfolder; people then type
    `owner/repo/sub/dir`.)
-2. **People install it** in Kino from Ajustes > Plugins, typing `owner/repo` in the field
+2. **People install it** in Kino (phone: the "Plugins" button on the bottom bar > "Agregar plugins" > "+"; TV: Ajustes >
+   Plugins > "+"), typing `owner/repo` in the field
    "usuario/repositorio" and pressing "Agregar". To point at a release, they type `owner/repo@v1.0.0`.
    Tag your releases so that people can pin them.
 3. **A private repository cannot be installed.** Kino reads your files from
@@ -6672,43 +6698,59 @@ Before you publish, check that:
 - your file uses none of the missing globals of [section 6](#6-limits-and-engine-quirks);
 - you installed it in Kino and it searches, lists episodes and plays.
 
+### Sample pictures (`screenshots`)
+
+Show people what your plugin looks like before they install it. Put the pictures in your repository and list them in the manifest,
+at its top level:
+
+```json
+"screenshots": ["previews/1.jpg", "previews/2.jpg", "https://example.org/kino/3.webp"]
+```
+
+- Up to 8, in the order they are shown. `.png`, `.jpg` (or `.jpeg`) or `.webp`.
+- A path is relative to `kino-plugin.json`: letters, digits, `.`, `_`, `-` and `/`, no `..`, no leading `/`, and the same case
+  as the file. An address must be `https` on a public host name, never an IP address.
+- Keep each one under 500 KB: phones download them while browsing the store.
+- The **Kino Plugins** store reads them when it indexes your repository, so a new or changed list shows up with its next index,
+  with no version bump. A repository path is served from your default branch.
+- Kino 1.3.0 is the first to draw them; an older Kino ignores the field, and so does installing the plugin.
+- Never use pictures of adult content, and only pictures you may publish.
+- `node sdk/validate.mjs <plugin folder>` warns about a missing file, one that is not a picture, one over 500 KB and more than 8.
+
 ### Get found
 
-Kino lists community plugins by searching GitHub for public repositories with the topic
-`kino-plugin` (forks are left out).
+Kino ships a built-in store, **Kino Plugins**. It lists every public GitHub repository with the topic `kino-plugin` (forks are left
+out); nobody approves them one by one. On a phone the store has the tabs "Para ti", "Populares", "Categorías", "Instalados" and,
+when there is something, "De terceros"; the TV shows "De Kino", "De la comunidad" and "Instalados". Kino 0.9.76 and older search
+GitHub by themselves.
 
-**Without the `kino-plugin` topic, Kino will not find your plugin.** It is the only way the app
-discovers a plugin: a perfect manifest, a public repository and a thousand stars change nothing if the
-topic is missing. Put it on **the repository that contains `kino-plugin.json`** (a common mistake:
-adding it to another repository by the same author that only holds data, such as an `.m3u` playlist).
+**Without the `kino-plugin` topic, Kino will not find your plugin.** Put it on **the repository that contains `kino-plugin.json`**
+(a common mistake: adding it to another repository by the same author that only holds data, such as an `.m3u` playlist).
 Check it: `curl -s https://api.github.com/repos/OWNER/REPO | tr -d ' \n' | grep -o '"topics":\[[^]]*\]'`
 must print `"kino-plugin"` inside the list.
 
-**Descriptions.** The card shows the `description` of your **manifest** (up to 300 characters; empty
-leaves the card without text), so write one. The GitHub repository description (About) is not read by
-the app and does not affect discovery, but set it too:
-`gh repo edit OWNER/REPO --add-topic kino-plugin --description "What your plugin does"` does both.
+**Descriptions.** The card shows the `description` of your **manifest** (up to 300 characters; empty leaves the card without text),
+so write one. The store does not use the GitHub repository description.
 
 To be listed:
 
 1. On your repository's GitHub page, add the topic `kino-plugin` (About ▸ ⚙ ▸ Topics).
-2. Keep `kino-plugin.json` at the root of the repository: Kino reads it to show your plugin's name,
-   description, colour and icon, and skips a repository whose manifest is missing or invalid, needs a
-   newer `apiVersion` than the person's Kino, or says `"discoverable": false`. A plugin in a subfolder
-   can be installed by address but is not searched.
-3. Kino reads the matches 100 at a time (one page of GitHub's search), searches at most every 12 hours
-   per device (and when the person taps "Actualizar"), and shows them in their own tab of the Plugins
-   screen, "De la comunidad" (beside Recomendados; also a tab of "Elige tus plugins"). The person picks
-   the order, and GitHub does the sorting: "Populares" (the default) lists the most-starred first,
-   "Recientes" the most recently updated first (any push to your repository counts; GitHub's search
-   cannot sort by creation date). When there are more than 100, "Cargar más" at the end of the list
-   reads the next 100, only when the person taps it (up to the 1000 GitHub's search returns), so a
-   plugin with no stars is still found. When the typed text in "Buscar plugins" matches nothing in the list, Kino can
-   also ask GitHub for it ("Buscar en GitHub": still `topic:kino-plugin`, matched against your
-   repository's name and description), so a clear name and description help people find you.
-   Installing one goes through the same consent sheet as any other plugin.
+2. Keep `kino-plugin.json` at the root of the default branch, at most 16 KB, with `id` and `name`. The list checks only that;
+   install applies every rule, so run `node sdk/validate.mjs .`. A plugin in a subfolder can be installed by address but is not
+   listed. A plugin whose `apiVersion` is newer than the person's Kino may be listed, but does not install there.
+3. Use an `id` of your own. **A recommended plugin's id is dropped** from any other repository: there are dozens and they change,
+   so check [the catalog](https://github.com/kinotvapp/kino-plugins/blob/main/catalog.json) first. Two repositories with the same
+   `id`: the recommended one is listed and, if neither is, the first by address (`owner/repo`).
 
-To stay out of the search while keeping the topic, set `"discoverable": false`;
+**When it appears.** The list is rebuilt every 10 minutes (plus about 5 minutes of GitHub's file cache). Kino reads it at most once
+an hour, when it syncs its stores (every 2 hours on Wi-Fi by default), or right away with "Actualizar mis fuentes"; if the list
+cannot be read or is old, a phone on Kino 1.3.0 offers "Buscar directo en GitHub".
+
+**The order.** Reliability rules (how often the plugin fails for the people who use it); GitHub stars only break ties; a plugin with
+no data sits in the middle. The plugins Kino recommends have a section of their own and come last in "Populares" and in the
+categories. Installing any of them goes through the same consent sheet.
+
+To stay out of the store while keeping the topic, set `"discoverable": false`;
 `node sdk/validate.mjs .` then prints "No aparecerá en la búsqueda de Kino".
 
 ### Exporting and importing a plugin file
@@ -6780,7 +6822,7 @@ No `apiVersion` change: any plugin can be exported, and a Kino that predates thi
   (the first three plugin screens directly, the others under «Más pantallas») and a chip on the phone's Inicio strip, or
   a button at the top of its settings page; the screen opens with Kino's title bar (the plugin's name and a close button).
   An update that adds a red consent line or a new host shows it first, open, under «Nuevo en esta actualización».
-- **Configurar.** A plugin with `settings` has a "Configurar" button in Ajustes ▸ Plugins. Until
+- **Configurar.** A plugin with `settings` has a "Configurar" button on the Plugins screen. Until
   every required setting has a value its status is "Falta configurar" and nothing of it runs.
 - **Modo debug.** Every plugin's tab in Ajustes ▸ <name> has a "Modo debug" switch ("Muestra los errores de este
   plugin en pantalla y guarda un registro que puedes compartir con su autor."): on, a failure shows a panel on screen
@@ -6800,9 +6842,8 @@ No `apiVersion` change: any plugin can be exported, and a Kino that predates thi
   [Signing every request](#signing-every-request-signing-apiversion-6)). DRM (`drm`), DASH, a
   progressive MPEG-TS or an unknown format is not offered. A `live` item's card
   says "EN VIVO" and plays on tap, with no info page; a channel never enters "Continuar viendo" or
-  the library ([Live channels](#live-channels-apiversion-2)). A plugin found through the `kino-plugin`
-  topic carries the label "De la comunidad" on its card.
-- **Status of each plugin** in Ajustes > Plugins: "Activo", "Desactivado", "Falta configurar", "No
+  the library ([Live channels](#live-channels-apiversion-2)).
+- **Status of each plugin** on the Plugins screen: "Activo", "Desactivado", "Falta configurar", "No
   responde — actívalo para volver a intentar" (three timeouts in a row; the person can re-enable it),
   "Actualización
   disponible — requiere tu aprobación", and "Archivos dañados, reinstálalo" (the installed file no
@@ -9649,13 +9690,14 @@ never install anything by itself. Leaving a store never uninstalls what it offer
 neither `resolve` nor `search`), is not enhanceable and needs the person's approval at install and on the update that
 adds it. The `pluginStore` block is optional: `mode` is `"local"` (the default) or `"live"`, and `name` (1 to 60
 characters) is how the store shows in the store filter and on its cards (default: the plugin's `name`). The block
-without the capability is refused.
+without the capability is refused. A store that can list GitHub itself adds `"github": true`: see [Searching GitHub directly](#searching-github-directly-pluginstoregithub).
 
 ### `storeSync(arg)`: every store
 
 ```js
 export async function storeSync({ reason, since, state }) {
-  // reason: "schedule" (the background refresh at the person's interval) or "reload" (the person pressed reload)
+  // reason: "schedule" (the background refresh at the person's interval), "reload" (the person pressed reload)
+  //         or "github" (only with "pluginStore": { "github": true }, see below)
   // since:  when this store last synced successfully, in ms since 1970 (absent the first time)
   // state:  what you returned as `state` last time
   const list = await (await kino.fetch("https://plugins.ana.example/list.json")).json();
@@ -9663,7 +9705,7 @@ export async function storeSync({ reason, since, state }) {
 }
 ```
 
-It answers `{ full, entries, removed?, state?, layout? }`. `full: true` means `entries` is the store's **whole** list and Kino replaces
+It answers `{ full, entries, removed?, state?, layout?, more?, asOf? }`. `full: true` means `entries` is the store's **whole** list and Kino replaces
 that store's rows (anything missing is removed); `full: false` means `entries` are upserts and `removed` the addresses that
 left. `state` is a small object (at most 16 KB of JSON) that Kino keeps for you and hands back next time: a cursor, an
 etag, the date of your last index. How you get the list (GitHub, your own server, a static file) is your business.
@@ -9681,6 +9723,25 @@ Limits (contract.json `kinoStore.limits`): at most 5000 entries per answer (the 
 once per interval. It runs under a job's allow-list with that budget of its own: from Kino 0.9.94 (apiVersion 35) a store that
 consumes doors may call `kino.plugins` in `storeSync`, each call (a `callAll` once) one of its 40 requests. It runs in the background at the person's interval (default 2 h, Wi-Fi only) and when they press
 reload; nothing waits for it while they browse.
+
+### Searching GitHub directly (`pluginStore.github`)
+
+A store whose list is built ahead of time (an index) can also read its source on demand, for when the index is missing or old:
+
+```json
+"pluginStore": { "mode": "local", "github": true }
+```
+
+Kino then offers "Buscar directo en GitHub", which calls `storeSync({ reason: "github", since, state })`. Each call keeps the usual
+limits (60 s, 40 requests), answers `full: false` with what it has read, keeps where it got to in `state`, and while there is more
+adds `more: { "done": 60, "total": 124 }`. Kino calls again at once with the same reason, at most 30 times; an answer without `more`
+is the end. If it cannot go on (no answer, a rate limit), **throw**: what was already handed over stays. Keep the cursor, not the
+list, and resume it if the person asks again within 10 minutes.
+
+`asOf` (milliseconds since 1970), on any answer, says when your list is from; Kino uses it to tell the person it is old.
+
+Kino 1.3.0 is the first with it. An older Kino ignores the key, never sends `"github"` and ignores `more` and `asOf`. Try a round with
+`node sdk/run.mjs <folder> storeSync --reason github`, then pass the printed `state` back with `--state` for the next one.
 
 ### `StoreEntry`
 
@@ -9732,7 +9793,7 @@ example of `identity` and `notifications`.
 ### Testing it in the kit
 
 ```
-node sdk/run.mjs <folder> storeSync [--since <ms>] [--state '<json>']
+node sdk/run.mjs <folder> storeSync [--reason schedule|reload|github] [--since <ms>] [--state '<json>']
 node sdk/run.mjs <folder> storeList [popular|recent] [category]      (a live store)
 node sdk/run.mjs <folder> storeSearch "<q>" [category]                (a live store)
 ```

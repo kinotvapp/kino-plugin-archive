@@ -21,7 +21,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { checkOutput, checkSettingsOutput, contract, englishCoverage, fetchAnyHost, isScreenOnlyConsumer, isStandaloneSet, kb, maskSetPasswords, parseHomeSections, prepareNote, prepareWarnings, resolveAheadOf, statusHide, requiredExports, validateManifest, validateManifestWithoutEnhancements } from "./contract.mjs";
+import { checkOutput, checkSettingsOutput, contract, englishCoverage, fetchAnyHost, isSafeRelativePath, isScreenOnlyConsumer, isStandaloneSet, kb, maskSetPasswords, parseHomeSections, prepareNote, prepareWarnings, publicHttps, resolveAheadOf, statusHide, requiredExports, validateManifest, validateManifestWithoutEnhancements } from "./contract.mjs";
 import { resolvePalette } from "./palette.mjs";
 import { protocolBlocks, protocolWarnings } from "./protocol.mjs";
 import { resolveAppTheme } from "./appthemes.mjs";
@@ -352,6 +352,33 @@ export function trailerByIdsWarnings(raw, m) {
 export function trailerByIdsNote() {
   const T = contract.manifest.trailerByIds;
   return `trailerByIds: Kino ${contract.additiveFromApp["manifest.trailerByIds"]} or later also calls trailer({ type, ids }) for a title another plugin listed, when the person asks for its trailer and its own plugin has none; ids holds only the ids you list, answer null for a title you do not know, and all the plugins asked share ${T.totalMs / 1000} s. For your own titles it is trailer(ref), as always. An older Kino ignores the field`;
+}
+
+/** A png, jpg or webp file by its first bytes. */
+const isPicture = (b) => b.toString("latin1", 0, 8) === "\x89PNG\r\n\x1a\n" || b.toString("latin1", 0, 3) === "\xff\xd8\xff" ||
+  (b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP");
+
+/**
+ * "screenshots" (contract.manifest.screenshots, additive): the app never refuses a plugin over it and the store leaves out what it
+ * cannot use, so everything wrong with it is a warning here. [raw] is the manifest as written, [dir] the plugin's folder.
+ */
+export function screenshotsWarnings(raw, dir) {
+  const S = contract.manifest.screenshots, v = raw?.screenshots;
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || !v.length) return [`screenshots: ${S.badMessage}`];
+  const out = v.length > S.max ? [`screenshots: ${v.length} pictures, the store shows the first ${S.max} it can use`] : [];
+  for (const s of v) {
+    const named = `screenshots: ${JSON.stringify(s).slice(0, 80)}`;
+    if (publicHttps(s) !== undefined) continue;
+    if (!isSafeRelativePath(s) || !S.extensions.includes(s.slice(s.lastIndexOf(".") + 1).toLowerCase())) out.push(`${named} is left out: ${S.badMessage}`);
+    else if (!existsSync(join(dir, s)) || !statSync(join(dir, s)).isFile()) out.push(`${named} was not found (the name must match exactly, case included)`);
+    else {
+      const bytes = readFileSync(join(dir, s));
+      if (!isPicture(bytes)) out.push(`${named} is not a png, jpg or webp picture`);
+      if (bytes.length > S.warnBytes) out.push(`${named} is bigger than ${kb(S.warnBytes)}: every phone that opens the store downloads it, make it smaller`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -747,6 +774,9 @@ export async function validate(dirArg, { run = null, args = [], config = {}, rep
   // "trailerByIds": like resolveAhead, what the app leaves out is said loudly and what counts is explained.
   warnings.push(...trailerByIdsWarnings(rawManifest, m));
   if (m.trailerByIds.length && m.capabilities.includes(contract.manifest.trailerByIds.requires)) notes.push(trailerByIdsNote());
+  warnings.push(...screenshotsWarnings(rawManifest, dir));
+  const github = rawManifest.pluginStore?.[contract.kinoStore.github.field];
+  if (m.pluginStore && github !== undefined && typeof github !== "boolean") warnings.push(contract.kinoStore.github.notBooleanMessage);
   warnings.push(...homeSectionsWarnings(rawManifest, m));
   if (m.homeSections?.length) notes.push(homeSectionsNote(m));
   if (m.browser) {

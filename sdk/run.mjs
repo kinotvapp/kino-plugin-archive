@@ -22,7 +22,7 @@
 //   node sdk/run.mjs <plugin dir> live search <query>     (the optional liveSearch export)
 //   node sdk/run.mjs live playlist <url|file> [--epg <url|file>]   (any M3U list, no plugin needed)
 // A plugin store (apiVersion 15, the "pluginStore" capability; the answers are checked as Kino's index keeps them):
-//   node sdk/run.mjs <plugin dir> storeSync [--since <ms>] [--state '<json>']   (every store)
+//   node sdk/run.mjs <plugin dir> storeSync [--reason schedule|reload|github] [--since <ms>] [--state '<json>']   (every store)
 //   node sdk/run.mjs <plugin dir> storeList [popular|recent] [category]         (a live store: "pluginStore": { "mode": "live" })
 //   node sdk/run.mjs <plugin dir> storeSearch "<q>" [category]                  (a live store)
 // Your own section, categories and colors (apiVersion 6; no capability, the manifest decides):
@@ -240,7 +240,7 @@ const USAGE = "usage: node sdk/run.mjs [--config k=v] [--record f | --replay f] 
   + "       node sdk/run.mjs [--out <file>] <plugin folder> image <handle>   (imageSource: the picture, written to a file)\n"
   + "       node sdk/run.mjs [--context '<json>'] <plugin folder> job [jobId] [scheduled|manual]   (schedule: one background run, with Kino's caps)\n"
   + "       node sdk/run.mjs <plugin folder> shared   (kino.shared: what the simulated phone and tv hold)\n"
-  + "       node sdk/run.mjs [--since <ms>] [--state '<json>'] <plugin folder> <storeSync | storeList [popular|recent] [category] | storeSearch <q> [category]>   (pluginStore: a store's answers, as Kino's index keeps them)\n"
+  + "       node sdk/run.mjs [--reason <reason>] [--since <ms>] [--state '<json>'] <plugin folder> <storeSync | storeList [popular|recent] [category] | storeSearch <q> [category]>   (pluginStore: a store's answers, as Kino's index keeps them)\n"
   + "       node sdk/run.mjs live playlist <url|file> [--epg <url|file>]\n"
   + "       env: KINO_META_FIXTURE=<json> (kino.meta), KINO_TMDB_KEY=<your TMDB key> or KINO_TMDB_FIXTURE=<json> (kino.tmdb), KINO_NUVIO_FIXTURE=<json> (kino.nuvio)";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -301,7 +301,7 @@ function fail(message) {
 }
 
 export function parseArgs(argv) {
-  const opts = { config: {}, record: null, replay: null, raw: false, epg: null, live: false, retry: null, within: null, context: null, state: null, device: null, size: null, out: null, screen: false, bare: false, foreign: null, liveChannel: null, trigger: null, providers: [], cursor: undefined, lang: null, tab: null, light: false };
+  const opts = { config: {}, record: null, replay: null, raw: false, epg: null, live: false, retry: null, within: null, context: null, state: null, device: null, size: null, out: null, screen: false, bare: false, foreign: null, liveChannel: null, trigger: null, providers: [], cursor: undefined, lang: null, tab: null, light: false, reason: null };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -356,6 +356,10 @@ export function parseArgs(argv) {
       try { c = JSON.parse(argv[++i] || ""); } catch (e) { throw new Error(`--context needs a JSON object: ${e.message}`); }
       if (c === null || typeof c !== "object" || Array.isArray(c)) throw new Error("--context needs a JSON object");
       opts.context = c;
+    }
+    else if (a === "--reason") {
+      opts.reason = argv[++i];
+      if (!contract.kinoStore.syncReasons.includes(opts.reason)) throw new Error(`--reason takes ${contract.kinoStore.syncReasons.join(", ")}`);
     }
     else if (a === "--state") {
       let c;
@@ -1956,7 +1960,7 @@ export async function call(plugin, fn, rest, opts = {}) {
   if (fn === "meta") return callMeta(plugin, metaArg(rest));
   if (fn === META_MANY) return plugin[fn](metaManyArg(rest));
   // apiVersion 15's pluginStore: the arguments the app's store sync and live calls send.
-  if (fn === "storeSync") return plugin.storeSync({ reason: "reload", ...(opts.since !== undefined ? { since: opts.since } : {}), ...(opts.state ? { state: opts.state } : {}) });
+  if (fn === "storeSync") return plugin.storeSync({ reason: opts.reason ?? "reload", ...(opts.since !== undefined ? { since: opts.since } : {}), ...(opts.state ? { state: opts.state } : {}) });
   if (fn === "storeList") {
     const sort = rest[0] === undefined ? contract.kinoStore.sorts[0] : rest[0];
     if (!contract.kinoStore.sorts.includes(sort)) throw new Error(`storeList takes ${contract.kinoStore.sorts.join(" or ")}`);
